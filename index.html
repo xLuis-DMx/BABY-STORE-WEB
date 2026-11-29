@@ -110,7 +110,6 @@
           <button type="button" class="filter-chip active" data-category="Todos" role="tab" aria-selected="true">Todos</button>
           <button type="button" class="filter-chip" data-category="Niños" role="tab" aria-selected="false">Niños</button>
           <button type="button" class="filter-chip" data-category="Niñas" role="tab" aria-selected="false">Niñas</button>
-          <button type="button" class="filter-chip" data-category="Conjuntos" role="tab" aria-selected="false">Conjuntos</button>
           <button type="button" class="filter-chip" data-category="Unisex" role="tab" aria-selected="false">Unisex</button>
         </div>
       </div>
@@ -143,11 +142,17 @@
     </div>
   </footer>
 
-  <!-- Panel lateral del Carrito (Etapa inicial: vista previa local) -->
+  <!-- Contenedor de notificaciones Toast -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Panel lateral del Carrito -->
   <div id="cart-backdrop" class="backdrop" hidden></div>
   <aside id="cart-drawer" class="cart-drawer" aria-label="Carrito de compras" aria-hidden="true">
     <div class="cart-drawer-header">
-      <h2>Tu carrito</h2>
+      <div>
+        <h2>Tu carrito</h2>
+        <span id="cart-units-summary" class="cart-units-summary">0 unidades</span>
+      </div>
       <button type="button" id="cart-close-btn" class="icon-btn" aria-label="Cerrar carrito">&times;</button>
     </div>
 
@@ -156,9 +161,15 @@
     </div>
 
     <div class="cart-drawer-footer">
-      <div class="cart-total-row">
-        <span>Total estimado</span>
-        <strong id="cart-total">S/ 0.00</strong>
+      <div class="cart-summary-rows">
+        <div class="cart-summary-row">
+          <span>Subtotal</span>
+          <span id="cart-subtotal">S/ 0.00</span>
+        </div>
+        <div class="cart-total-row">
+          <span>Total de compra</span>
+          <strong id="cart-total">S/ 0.00</strong>
+        </div>
       </div>
       <div class="cart-actions">
         <button type="button" id="cart-whatsapp-btn" class="btn btn-whatsapp btn-full" disabled>

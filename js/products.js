@@ -316,7 +316,7 @@ const ProductsModule = (() => {
       const addBtn = document.createElement("button");
       addBtn.type = "button";
       addBtn.className = "btn btn-primary btn-sm";
-      addBtn.textContent = product.isOutOfStock ? "Agotado" : "Agregar";
+      addBtn.textContent = product.isOutOfStock ? "Agotado" : "Agregar al carrito";
       addBtn.disabled = product.isOutOfStock;
       addBtn.addEventListener("click", () => onAddToCart(product));
 

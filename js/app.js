@@ -115,6 +115,7 @@
         ProductsModule.mapRecordToProduct(record, index, columnMap)
       );
       state.activeProducts = ProductsModule.filterActiveProducts(state.allProducts);
+      CartModule.syncWithCatalog(state.activeProducts);
 
       if (state.activeProducts.length === 0) {
         dom.summary.textContent = "0 productos disponibles";

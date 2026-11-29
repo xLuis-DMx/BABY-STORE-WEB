@@ -17,7 +17,7 @@ const BABY_STORE_CONFIG = Object.freeze({
     "Stock",
     "Estado",
   ],
-  CATEGORIES: ["Todos", "Niños", "Niñas", "Conjuntos", "Unisex"],
+  CATEGORIES: ["Todos", "Niños", "Niñas", "Unisex"],
   PLACEHOLDER_IMAGE: "assets/img/product-placeholder.svg",
   CURRENCY_LOCALE: "es-PE",
   CURRENCY_CODE: "PEN",

@@ -5,7 +5,7 @@ Tienda virtual de ropa infantil para niños y niñas, desarrollada con **HTML5**
 ## Características
 - Catálogo dinámico conectado a Google Sheets (formato CSV público).
 - Filtrado automático de productos con `Estado = Disponible` (los productos con `Estado = Agotado` se ocultan).
-- Categorías: `Niños`, `Niñas`, `Conjuntos`, `Unisex`.
+- Categorías: `Niños`, `Niñas`, `Unisex`.
 - Buscador de productos por nombre.
 - Precios en Soles peruanos (`S/`).
 - Carrito de compras con envío de pedido por WhatsApp.

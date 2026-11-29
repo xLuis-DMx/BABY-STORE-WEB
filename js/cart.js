@@ -1,14 +1,17 @@
 /**
- * Módulo del carrito de compras y envío de pedido por WhatsApp.
+ * Módulo del carrito interactivo de compras, control de stock real,
+ * notificaciones Toast, persistencia en localStorage y envío por WhatsApp.
  */
 const CartModule = (() => {
   const STORAGE_KEY = "baby_store_cart_v1";
+  const TOAST_DURATION_MS = 3000;
   let items = loadFromStorage();
 
   function loadFromStorage() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : [];
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
     }
@@ -22,60 +25,271 @@ const CartModule = (() => {
     }
   }
 
+  /**
+   * Valida si el stock recibido de Google Sheets es un número válido (>= 0).
+   * @param {unknown} stock
+   * @returns {number|null}
+   */
+  function getValidStock(stock) {
+    if (typeof stock !== "number" || !Number.isFinite(stock) || stock < 0) {
+      return null;
+    }
+    return Math.floor(stock);
+  }
+
+  /**
+   * Muestra una notificación visual tipo Toast en la esquina superior derecha.
+   * @param {"success"|"warning"|"error"|"info"} type
+   * @param {string} title
+   * @param {string} message
+   */
+  function showToast(type, title, message = "") {
+    const container = document.getElementById("toast-container");
+    if (!container) return;
+
+    const toast = document.createElement("div");
+    toast.className = `toast toast-${type}`;
+    toast.setAttribute("role", "status");
+
+    const titleEl = document.createElement("span");
+    titleEl.className = "toast-title";
+    titleEl.textContent = title;
+    toast.appendChild(titleEl);
+
+    if (message) {
+      const msgEl = document.createElement("span");
+      msgEl.className = "toast-message";
+      msgEl.textContent = message;
+      toast.appendChild(msgEl);
+    }
+
+    container.appendChild(toast);
+
+    setTimeout(() => {
+      toast.classList.add("is-leaving");
+      setTimeout(() => {
+        toast.remove();
+      }, 250);
+    }, TOAST_DURATION_MS);
+  }
+
+  /**
+   * Agrega un producto al carrito validando su stock real desde Google Sheets.
+   * @param {Object} product
+   */
   function addItem(product) {
-    if (product.isOutOfStock) return;
+    const validStock = getValidStock(product?.stock);
+
+    if (validStock === null) {
+      showToast(
+        "error",
+        "Error al agregar el producto",
+        `No se pudo verificar el stock disponible para "${product?.nombre || "este producto"}".`
+      );
+      return;
+    }
+
+    if (validStock === 0 || product.isOutOfStock) {
+      showToast(
+        "error",
+        "Producto agotado",
+        `"${product.nombre}" tiene stock 0 y no se puede agregar al carrito.`
+      );
+      return;
+    }
+
     const existing = items.find((item) => item.id === product.id);
     if (existing) {
+      existing.stock = validStock;
+      existing.precioNumerico = product.precioNumerico || 0;
+
+      if (existing.quantity >= validStock) {
+        saveToStorage();
+        render();
+        showToast(
+          "warning",
+          "Has alcanzado el stock máximo disponible",
+          `${product.nombre} (Stock máximo: ${validStock}).`
+        );
+        return;
+      }
+
       existing.quantity += 1;
     } else {
       items.push({
         id: product.id,
         nombre: product.nombre,
         precioNumerico: product.precioNumerico || 0,
-        precioTexto: ProductsModule.formatPrice(product),
-        fotografia: product.imagen || BABY_STORE_CONFIG.PLACEHOLDER_IMAGE,
+        imagen: product.imagen || BABY_STORE_CONFIG.PLACEHOLDER_IMAGE,
         talla: product.talla || "",
+        stock: validStock,
         quantity: 1,
       });
     }
+
+    saveToStorage();
+    render();
+    showToast(
+      "success",
+      "¡Producto agregado correctamente al carrito!",
+      product.nombre
+    );
+  }
+
+  /**
+   * Aumenta en 1 la cantidad de un producto respetando el stock disponible.
+   * @param {string} productId
+   */
+  function increaseQuantity(productId) {
+    const item = items.find((entry) => entry.id === productId);
+    if (!item) return;
+
+    const validStock = getValidStock(item.stock);
+    if (validStock === null) {
+      showToast(
+        "error",
+        "Stock no disponible",
+        `No se pudo validar el stock actual de "${item.nombre}".`
+      );
+      return;
+    }
+
+    if (item.quantity >= validStock) {
+      showToast(
+        "warning",
+        "Has alcanzado el stock máximo disponible",
+        `${item.nombre} (Máximo: ${validStock}).`
+      );
+      return;
+    }
+
+    item.quantity += 1;
     saveToStorage();
     render();
   }
 
-  function removeItem(productId) {
-    items = items.filter((item) => item.id !== productId);
+  /**
+   * Disminuye en 1 la cantidad de un producto (mínimo 1).
+   * @param {string} productId
+   */
+  function decreaseQuantity(productId) {
+    const item = items.find((entry) => entry.id === productId);
+    if (!item || item.quantity <= 1) return;
+
+    item.quantity -= 1;
     saveToStorage();
     render();
+  }
+
+  /**
+   * Elimina un producto del carrito y notifica al cliente.
+   * @param {string} productId
+   */
+  function removeItem(productId) {
+    const item = items.find((entry) => entry.id === productId);
+    if (!item) return;
+
+    items = items.filter((entry) => entry.id !== productId);
+    saveToStorage();
+    render();
+    showToast("info", "Producto eliminado del carrito", item.nombre);
   }
 
   function clear() {
+    if (items.length === 0) return;
     items = [];
     saveToStorage();
     render();
+    showToast("info", "Carrito vaciado", "Se eliminaron todos los productos.");
+  }
+
+  /**
+   * Sincroniza las cantidades guardadas en localStorage contra el stock real de Google Sheets.
+   * @param {Object[]} activeProducts
+   */
+  function syncWithCatalog(activeProducts) {
+    if (items.length === 0) return;
+
+    const productById = new Map(activeProducts.map((p) => [p.id, p]));
+    const updatedItems = [];
+    const notices = [];
+
+    items.forEach((item) => {
+      const currentProduct = productById.get(item.id);
+      if (!currentProduct) {
+        notices.push({
+          type: "warning",
+          title: "Producto retirado del carrito",
+          message: `"${item.nombre}" ya no está disponible en el catálogo.`,
+        });
+        return;
+      }
+
+      const validStock = getValidStock(currentProduct.stock);
+      if (validStock === 0) {
+        notices.push({
+          type: "warning",
+          title: "Producto sin stock",
+          message: `"${currentProduct.nombre}" se agotó y fue retirado del carrito.`,
+        });
+        return;
+      }
+
+      let nextQty = Math.max(1, Number(item.quantity) || 1);
+      if (validStock !== null && nextQty > validStock) {
+        nextQty = validStock;
+        notices.push({
+          type: "warning",
+          title: "Cantidad ajustada por stock",
+          message: `"${currentProduct.nombre}" se ajustó a ${validStock} unidad(es) disponibles.`,
+        });
+      }
+
+      updatedItems.push({
+        id: currentProduct.id,
+        nombre: currentProduct.nombre,
+        precioNumerico: currentProduct.precioNumerico || 0,
+        imagen: currentProduct.imagen || BABY_STORE_CONFIG.PLACEHOLDER_IMAGE,
+        talla: currentProduct.talla || "",
+        stock: validStock,
+        quantity: nextQty,
+      });
+    });
+
+    items = updatedItems;
+    saveToStorage();
+    render();
+
+    notices.forEach((notice) => showToast(notice.type, notice.title, notice.message));
   }
 
   function getTotalCount() {
     return items.reduce((acc, item) => acc + item.quantity, 0);
   }
 
-  function getTotalAmount() {
+  function getSubtotalAmount() {
     return items.reduce((acc, item) => acc + item.precioNumerico * item.quantity, 0);
   }
 
   /**
-   * Genera el enlace de WhatsApp con el resumen del pedido en Soles.
+   * Genera el enlace de WhatsApp con el resumen detallado del pedido en Soles.
    * @returns {string}
    */
   function buildWhatsAppUrl() {
+    const totalAmount = getSubtotalAmount();
     const lines = [
       "Hola BABY STORE, quiero realizar la siguiente compra:",
       "",
       ...items.map((item) => {
         const tallaInfo = item.talla ? ` (Talla: ${item.talla})` : "";
-        return `- ${item.quantity} x ${item.nombre}${tallaInfo} — ${item.precioTexto}`;
+        const itemSubtotal = ProductsModule.formatCurrency(
+          item.precioNumerico * item.quantity
+        );
+        return `- ${item.quantity} x ${item.nombre}${tallaInfo} — Subtotal: ${itemSubtotal}`;
       }),
       "",
-      `Total estimado: ${ProductsModule.formatCurrency(getTotalAmount())}`,
+      `Total de unidades: ${getTotalCount()}`,
+      `Total de compra: ${ProductsModule.formatCurrency(totalAmount)}`,
     ];
 
     const message = encodeURIComponent(lines.join("\n"));
@@ -89,20 +303,33 @@ const CartModule = (() => {
 
   function render() {
     const countEl = document.getElementById("cart-count");
+    const unitsEl = document.getElementById("cart-units-summary");
     const itemsEl = document.getElementById("cart-items");
+    const subtotalEl = document.getElementById("cart-subtotal");
     const totalEl = document.getElementById("cart-total");
     const clearBtn = document.getElementById("cart-clear-btn");
     const whatsappBtn = document.getElementById("cart-whatsapp-btn");
 
     if (!countEl || !itemsEl || !totalEl || !clearBtn) return;
 
-    countEl.textContent = String(getTotalCount());
+    const totalUnits = getTotalCount();
+    const totalAmount = getSubtotalAmount();
+    const formattedTotal = ProductsModule.formatCurrency(totalAmount);
+
+    countEl.textContent = String(totalUnits);
+    if (unitsEl) {
+      unitsEl.textContent =
+        totalUnits === 1 ? "1 unidad" : `${totalUnits} unidades`;
+    }
+    if (subtotalEl) {
+      subtotalEl.textContent = formattedTotal;
+    }
+    totalEl.textContent = formattedTotal;
+
     clearBtn.disabled = items.length === 0;
     if (whatsappBtn) {
       whatsappBtn.disabled = items.length === 0;
     }
-
-    totalEl.textContent = ProductsModule.formatCurrency(getTotalAmount());
 
     itemsEl.innerHTML = "";
     if (items.length === 0) {
@@ -114,32 +341,91 @@ const CartModule = (() => {
     }
 
     items.forEach((item) => {
+      const validStock = getValidStock(item.stock);
+      const reachedMax = validStock !== null && item.quantity >= validStock;
+      const unitPriceFormatted = ProductsModule.formatCurrency(item.precioNumerico);
+      const itemSubtotalFormatted = ProductsModule.formatCurrency(
+        item.precioNumerico * item.quantity
+      );
+
       const row = document.createElement("div");
       row.className = "cart-item";
 
       const img = document.createElement("img");
-      img.src = item.fotografia || BABY_STORE_CONFIG.PLACEHOLDER_IMAGE;
+      img.src = item.imagen || item.fotografia || BABY_STORE_CONFIG.PLACEHOLDER_IMAGE;
       img.alt = item.nombre;
 
       const info = document.createElement("div");
+      info.className = "cart-item-info";
+
+      const topRow = document.createElement("div");
+      topRow.className = "cart-item-top";
+
       const title = document.createElement("p");
       title.className = "cart-item-title";
       title.textContent = item.nombre;
 
-      const meta = document.createElement("p");
-      meta.className = "cart-item-meta";
-      meta.textContent = `${item.quantity} × ${item.precioTexto}${item.talla ? ` · Talla ${item.talla}` : ""}`;
-
-      info.append(title, meta);
-
       const removeBtn = document.createElement("button");
       removeBtn.type = "button";
-      removeBtn.className = "icon-btn";
+      removeBtn.className = "cart-remove-btn";
       removeBtn.setAttribute("aria-label", `Eliminar ${item.nombre}`);
-      removeBtn.textContent = "×";
+      removeBtn.textContent = "Eliminar";
       removeBtn.addEventListener("click", () => removeItem(item.id));
 
-      row.append(img, info, removeBtn);
+      topRow.append(title, removeBtn);
+
+      const meta = document.createElement("p");
+      meta.className = "cart-item-meta";
+      meta.textContent = `Precio unitario: ${unitPriceFormatted}${item.talla ? ` · Talla ${item.talla}` : ""}`;
+
+      const controlsRow = document.createElement("div");
+      controlsRow.className = "cart-item-controls-row";
+
+      const qtyControl = document.createElement("div");
+      qtyControl.className = "qty-control";
+
+      const minusBtn = document.createElement("button");
+      minusBtn.type = "button";
+      minusBtn.className = "qty-btn";
+      minusBtn.setAttribute("aria-label", `Disminuir cantidad de ${item.nombre}`);
+      minusBtn.textContent = "−";
+      minusBtn.disabled = item.quantity <= 1;
+      minusBtn.addEventListener("click", () => decreaseQuantity(item.id));
+
+      const qtyValue = document.createElement("span");
+      qtyValue.className = "qty-value";
+      qtyValue.textContent = String(item.quantity);
+
+      const plusBtn = document.createElement("button");
+      plusBtn.type = "button";
+      plusBtn.className = "qty-btn";
+      plusBtn.setAttribute("aria-label", `Aumentar cantidad de ${item.nombre}`);
+      plusBtn.textContent = "+";
+      plusBtn.disabled = validStock === null || reachedMax;
+      plusBtn.addEventListener("click", () => increaseQuantity(item.id));
+
+      qtyControl.append(minusBtn, qtyValue, plusBtn);
+
+      const subtotalLabel = document.createElement("span");
+      subtotalLabel.className = "cart-item-subtotal";
+      subtotalLabel.textContent = `Subtotal: ${itemSubtotalFormatted}`;
+
+      controlsRow.append(qtyControl, subtotalLabel);
+      info.append(topRow, meta, controlsRow);
+
+      if (validStock === null) {
+        const invalidMsg = document.createElement("p");
+        invalidMsg.className = "cart-item-max-msg";
+        invalidMsg.textContent = "Stock no válido; no es posible aumentar la cantidad.";
+        info.appendChild(invalidMsg);
+      } else if (reachedMax) {
+        const maxMsg = document.createElement("p");
+        maxMsg.className = "cart-item-max-msg";
+        maxMsg.textContent = "Has alcanzado el stock máximo disponible";
+        info.appendChild(maxMsg);
+      }
+
+      row.append(img, info);
       itemsEl.appendChild(row);
     });
   }
@@ -177,7 +463,12 @@ const CartModule = (() => {
 
   return {
     addItem,
+    increaseQuantity,
+    decreaseQuantity,
+    removeItem,
     clear,
+    syncWithCatalog,
+    showToast,
     render,
     initDrawerControls,
   };
