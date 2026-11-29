@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" fill="none">
+  <rect width="400" height="400" fill="#F8F4F0"/>
+  <circle cx="200" cy="180" r="68" fill="#EFE6DD"/>
+  <path d="M168 164L184 148H216L232 164L222 178L214 172V216H186V172L178 178L168 164Z" fill="#D4B8A8"/>
+  <text x="200" y="286" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="600" fill="#9E8C82">Imagen no disponible</text>
+</svg>

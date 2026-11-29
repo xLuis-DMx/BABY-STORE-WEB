@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="BABY-STORE-WEB — Tienda virtual de ropa infantil para niños y niñas. Conjuntos, prendas unisex y referencias seleccionadas.">
+  <title>BABY-STORE | Tienda de Ropa Infantil</title>
+  <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Quicksand:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <!-- Encabezado principal -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#inicio" class="brand" aria-label="Inicio BABY-STORE">
+        <img src="assets/img/logo.svg" alt="Logo BABY-STORE" class="brand-logo" width="42" height="42">
+        <div class="brand-text">
+          <span class="brand-name">BABY-STORE</span>
+          <span class="brand-tagline">Moda Infantil</span>
+        </div>
+      </a>
+
+      <nav class="main-nav" aria-label="Navegación principal">
+        <a href="#inicio" class="nav-link">Inicio</a>
+        <a href="#categorias" class="nav-link">Categorías</a>
+        <a href="#catalogo" class="nav-link">Catálogo</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="search-box">
+          <label for="search-input" class="sr-only">Buscar productos</label>
+          <input
+            type="search"
+            id="search-input"
+            class="search-input"
+            placeholder="Buscar producto por nombre..."
+            autocomplete="off"
+          >
+        </div>
+
+        <button
+          type="button"
+          id="cart-toggle-btn"
+          class="cart-button"
+          aria-label="Abrir carrito de compras"
+          aria-expanded="false"
+          aria-controls="cart-drawer"
+        >
+          <svg class="icon-cart" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M6 6H21L19 14H8L6 6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M6 6L5 3H2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="9.5" cy="18.5" r="1.5" fill="currentColor"/>
+            <circle cx="17.5" cy="18.5" r="1.5" fill="currentColor"/>
+          </svg>
+          <span class="cart-label">Carrito</span>
+          <span id="cart-count" class="cart-badge">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Sección Hero -->
+    <section id="inicio" class="hero">
+      <div class="container hero-grid">
+        <div class="hero-content">
+          <span class="hero-eyebrow">Nueva Colección Infantil</span>
+          <h1 class="hero-title">Suavidad, color y estilo para cada etapa</h1>
+          <p class="hero-subtitle">
+            Descubre prendas cómodas y delicadas para niños y niñas, confeccionadas para acompañar sus primeros pasos y aventuras diarias.
+          </p>
+          <div class="hero-cta">
+            <a href="#catalogo" class="btn btn-primary">Explorar catálogo</a>
+            <a href="#categorias" class="btn btn-secondary">Ver categorías</a>
+          </div>
+        </div>
+
+        <div class="hero-highlights" aria-label="Destacados de la tienda">
+          <article class="highlight-card">
+            <span class="highlight-badge">100% Algodón</span>
+            <h2>Telas suaves</h2>
+            <p>Materiales pensados para cuidar la piel delicada de bebés y niños.</p>
+          </article>
+          <article class="highlight-card highlight-accent">
+            <span class="highlight-badge">En vivo</span>
+            <h2>Catálogo actualizado</h2>
+            <p>Inventario sincronizado directamente desde nuestra hoja de cálculo.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sección de Categorías y Filtros -->
+    <section id="categorias" class="categories-section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">Categorías</h2>
+            <p class="section-subtitle">Filtra las prendas según lo que estés buscando</p>
+          </div>
+          <button type="button" id="refresh-btn" class="btn btn-outline btn-sm">
+            Actualizar catálogo
+          </button>
+        </div>
+
+        <div id="category-filters" class="category-filters" role="tablist" aria-label="Filtrar por categoría">
+          <button type="button" class="filter-chip active" data-category="Todos" role="tab" aria-selected="true">Todos</button>
+          <button type="button" class="filter-chip" data-category="Niños" role="tab" aria-selected="false">Niños</button>
+          <button type="button" class="filter-chip" data-category="Niñas" role="tab" aria-selected="false">Niñas</button>
+          <button type="button" class="filter-chip" data-category="Conjuntos" role="tab" aria-selected="false">Conjuntos</button>
+          <button type="button" class="filter-chip" data-category="Unisex" role="tab" aria-selected="false">Unisex</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sección del Catálogo de Productos -->
+    <section id="catalogo" class="catalog-section">
+      <div class="container">
+        <div class="catalog-toolbar">
+          <p id="catalog-summary" class="catalog-summary">Cargando catálogo...</p>
+        </div>
+
+        <!-- Estado de carga, vacío o error -->
+        <div id="catalog-status" class="status-box" role="status" aria-live="polite"></div>
+
+        <!-- Grilla de productos -->
+        <div id="products-grid" class="products-grid" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Pie de página -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <strong>BABY-STORE-WEB</strong>
+        <p>Tienda virtual de ropa infantil para niños y niñas.</p>
+      </div>
+      <p class="footer-copy">&copy; <span id="current-year"></span> BABY-STORE. Todos los derechos reservados.</p>
+    </div>
+  </footer>
+
+  <!-- Panel lateral del Carrito (Etapa inicial: vista previa local) -->
+  <div id="cart-backdrop" class="backdrop" hidden></div>
+  <aside id="cart-drawer" class="cart-drawer" aria-label="Carrito de compras" aria-hidden="true">
+    <div class="cart-drawer-header">
+      <h2>Tu carrito</h2>
+      <button type="button" id="cart-close-btn" class="icon-btn" aria-label="Cerrar carrito">&times;</button>
+    </div>
+
+    <div id="cart-items" class="cart-items">
+      <p class="cart-empty">Tu carrito está vacío.</p>
+    </div>
+
+    <div class="cart-drawer-footer">
+      <div class="cart-total-row">
+        <span>Total estimado</span>
+        <strong id="cart-total">S/ 0.00</strong>
+      </div>
+      <div class="cart-actions">
+        <button type="button" id="cart-whatsapp-btn" class="btn btn-whatsapp btn-full" disabled>
+          Comprar por WhatsApp
+        </button>
+        <button type="button" id="cart-clear-btn" class="btn btn-outline btn-full" disabled>
+          Vaciar carrito
+        </button>
+      </div>
+      <p class="cart-note">Al finalizar, te redirigiremos a WhatsApp para coordinar tu pedido.</p>
+    </div>
+  </aside>
+
+  <!-- Scripts de la aplicación -->
+  <script src="js/config.js"></script>
+  <script src="js/sheets.js"></script>
+  <script src="js/products.js"></script>
+  <script src="js/cart.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

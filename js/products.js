@@ -1,0 +1,343 @@
+/**
+ * Módulo de mapeo, filtrado y renderizado de productos.
+ * Reconoce exactamente los encabezados definidos en Google Sheets:
+ * ID, Nombre, Categoria, Descripcion, Precio, Talla, Color, Imagen, Stock, Estado.
+ */
+const ProductsModule = (() => {
+  const EXACT_FIELDS = {
+    id: "ID",
+    nombre: "Nombre",
+    categoria: "Categoria",
+    descripcion: "Descripcion",
+    precio: "Precio",
+    talla: "Talla",
+    color: "Color",
+    imagen: "Imagen",
+    stock: "Stock",
+    estado: "Estado",
+  };
+
+  /**
+   * Normaliza texto para comparaciones sin tildes ni mayúsculas.
+   * @param {string} value
+   * @returns {string}
+   */
+  function normalizeText(value) {
+    return String(value || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+  }
+
+  /**
+   * Construye el mapa entre los campos internos y los encabezados reales de la hoja.
+   * @param {string[]} headers
+   * @returns {Object<string, string>}
+   */
+  function detectColumnMapping(headers) {
+    const mapping = {};
+
+    Object.entries(EXACT_FIELDS).forEach(([field, expectedHeader]) => {
+      const exactMatch = headers.find((h) => h === expectedHeader);
+      if (exactMatch) {
+        mapping[field] = exactMatch;
+        return;
+      }
+
+      const normalizedExpected = normalizeText(expectedHeader);
+      const fuzzyMatch = headers.find(
+        (h) => normalizeText(h) === normalizedExpected
+      );
+      if (fuzzyMatch) {
+        mapping[field] = fuzzyMatch;
+      }
+    });
+
+    return mapping;
+  }
+
+  /**
+   * Extrae el valor numérico de un precio en texto.
+   * @param {string} rawPrice
+   * @returns {number}
+   */
+  function parseNumericPrice(rawPrice) {
+    if (!rawPrice) return 0;
+    const cleaned = String(rawPrice).replace(/[^\d.,-]/g, "").replace(/,/g, "");
+    const parsed = Number(cleaned);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  /**
+   * Formatea un monto numérico en Soles peruanos (S/).
+   * @param {number} amount
+   * @returns {string}
+   */
+  function formatCurrency(amount) {
+    return new Intl.NumberFormat(BABY_STORE_CONFIG.CURRENCY_LOCALE, {
+      style: "currency",
+      currency: BABY_STORE_CONFIG.CURRENCY_CODE,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount || 0);
+  }
+
+  /**
+   * Extrae el valor numérico del stock.
+   * @param {string} rawStock
+   * @returns {number|null}
+   */
+  function parseStock(rawStock) {
+    if (rawStock === undefined || rawStock === null || String(rawStock).trim() === "") {
+      return null;
+    }
+    const cleaned = String(rawStock).replace(/[^\d.-]/g, "");
+    const parsed = Number(cleaned);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  /**
+   * Convierte un registro crudo de Google Sheets en un objeto producto.
+   * Estado = "Disponible" -> visible en catálogo.
+   * Estado = "Agotado" (o distinto de Disponible) -> oculto del catálogo.
+   * @param {Object} record
+   * @param {number} index
+   * @param {Object<string, string>} columnMap
+   * @returns {Object}
+   */
+  function mapRecordToProduct(record, index, columnMap) {
+    const getField = (field) => {
+      const header = columnMap[field];
+      return header && record[header] !== undefined ? String(record[header]).trim() : "";
+    };
+
+    const rawPrice = getField("precio");
+    const stockNumber = parseStock(getField("stock"));
+    const estadoTexto = getField("estado");
+
+    return {
+      id: getField("id") || `prod-${index + 1}`,
+      nombre: getField("nombre") || `Producto ${index + 1}`,
+      categoria: getField("categoria") || "Sin categoría",
+      descripcion: getField("descripcion"),
+      precioTexto: rawPrice,
+      precioNumerico: parseNumericPrice(rawPrice),
+      talla: getField("talla"),
+      color: getField("color"),
+      imagen: getField("imagen"),
+      stock: stockNumber,
+      stockTexto: getField("stock"),
+      estado: estadoTexto,
+      isActive: normalizeText(estadoTexto) === "disponible",
+      isOutOfStock: stockNumber !== null && stockNumber <= 0,
+      raw: record,
+    };
+  }
+
+  /**
+   * Filtra únicamente productos cuyo Estado sea "Disponible".
+   * @param {Object[]} products
+   * @returns {Object[]}
+   */
+  function filterActiveProducts(products) {
+    return products.filter((product) => product.isActive);
+  }
+
+  /**
+   * Formatea el precio del producto en Soles (PEN).
+   * @param {Object} product
+   * @returns {string}
+   */
+  function formatPrice(product) {
+    if (product.precioNumerico > 0) {
+      return formatCurrency(product.precioNumerico);
+    }
+    return product.precioTexto || "Consultar precio";
+  }
+
+  /**
+   * Filtra productos disponibles por categoría y búsqueda por nombre.
+   * @param {Object[]} products
+   * @param {{ category: string, query: string }} filters
+   * @returns {Object[]}
+   */
+  function filterProducts(products, { category, query }) {
+    const normalizedCategory = normalizeText(category);
+    const normalizedQuery = normalizeText(query);
+
+    return products.filter((product) => {
+      if (!product.isActive) return false;
+
+      const productCategory = normalizeText(product.categoria);
+      const matchesCategory =
+        normalizedCategory === "todos" || productCategory === normalizedCategory;
+
+      if (!matchesCategory) return false;
+      if (!normalizedQuery) return true;
+
+      return normalizeText(product.nombre).includes(normalizedQuery);
+    });
+  }
+
+  /**
+   * Muestra un mensaje de estado en el catálogo (carga, vacío o error).
+   * @param {HTMLElement} statusEl
+   * @param {"loading"|"empty"|"error"|"hidden"} type
+   * @param {string} title
+   * @param {string} message
+   */
+  function showStatus(statusEl, type, title = "", message = "") {
+    statusEl.className = "status-box";
+    statusEl.innerHTML = "";
+
+    if (type === "hidden") {
+      statusEl.hidden = true;
+      return;
+    }
+
+    statusEl.hidden = false;
+    statusEl.classList.add(`is-${type}`);
+
+    const h3 = document.createElement("h3");
+    h3.textContent = title;
+
+    const p = document.createElement("p");
+    p.textContent = message;
+
+    statusEl.append(h3, p);
+  }
+
+  /**
+   * Renderiza las tarjetas de productos en el DOM de forma segura.
+   * @param {Object[]} products
+   * @param {HTMLElement} gridEl
+   * @param {Function} onAddToCart
+   */
+  function renderGrid(products, gridEl, onAddToCart) {
+    gridEl.innerHTML = "";
+
+    if (products.length === 0) {
+      gridEl.hidden = true;
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+
+    products.forEach((product) => {
+      const card = document.createElement("article");
+      card.className = "product-card";
+      if (product.isOutOfStock) {
+        card.classList.add("is-out-of-stock");
+      }
+
+      // Imagen
+      const media = document.createElement("div");
+      media.className = "product-media";
+
+      const img = document.createElement("img");
+      img.className = "product-image";
+      img.src = product.imagen || BABY_STORE_CONFIG.PLACEHOLDER_IMAGE;
+      img.alt = product.nombre;
+      img.loading = "lazy";
+      img.addEventListener("error", () => {
+        if (img.src !== BABY_STORE_CONFIG.PLACEHOLDER_IMAGE) {
+          img.src = BABY_STORE_CONFIG.PLACEHOLDER_IMAGE;
+        }
+      });
+
+      const categoryTag = document.createElement("span");
+      categoryTag.className = "product-category-tag";
+      categoryTag.textContent = product.categoria;
+
+      media.append(img, categoryTag);
+
+      // Cuerpo
+      const body = document.createElement("div");
+      body.className = "product-body";
+
+      const title = document.createElement("h3");
+      title.className = "product-title";
+      title.textContent = product.nombre;
+      body.appendChild(title);
+
+      const description = document.createElement("p");
+      description.className = "product-description";
+      description.textContent =
+        product.descripcion || "Prenda infantil disponible en nuestro catálogo.";
+      body.appendChild(description);
+
+      const meta = document.createElement("div");
+      meta.className = "product-meta";
+
+      if (product.talla) {
+        const tallaPill = document.createElement("span");
+        tallaPill.className = "meta-pill";
+        tallaPill.textContent = `Tallas: ${product.talla}`;
+        meta.appendChild(tallaPill);
+      }
+
+      if (product.color) {
+        const colorPill = document.createElement("span");
+        colorPill.className = "meta-pill";
+        colorPill.textContent = `Color: ${product.color}`;
+        meta.appendChild(colorPill);
+      }
+
+      const stockPill = document.createElement("span");
+      if (product.isOutOfStock) {
+        stockPill.className = "meta-pill stock-out";
+        stockPill.textContent = "Agotado";
+      } else if (product.stock !== null) {
+        stockPill.className = "meta-pill stock-ok";
+        stockPill.textContent = `Disponible (${product.stock})`;
+      } else {
+        stockPill.className = "meta-pill stock-ok";
+        stockPill.textContent = "Disponible";
+      }
+      meta.appendChild(stockPill);
+      body.appendChild(meta);
+
+      // Aviso explícito si el stock numérico es 0
+      if (product.isOutOfStock) {
+        const outNotice = document.createElement("p");
+        outNotice.className = "stock-notice-out";
+        outNotice.textContent = "Aviso: Producto sin stock disponible en este momento.";
+        body.appendChild(outNotice);
+      }
+
+      const footer = document.createElement("div");
+      footer.className = "product-footer";
+
+      const price = document.createElement("span");
+      price.className = "product-price";
+      price.textContent = formatPrice(product);
+
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "btn btn-primary btn-sm";
+      addBtn.textContent = product.isOutOfStock ? "Agotado" : "Agregar";
+      addBtn.disabled = product.isOutOfStock;
+      addBtn.addEventListener("click", () => onAddToCart(product));
+
+      footer.append(price, addBtn);
+      body.appendChild(footer);
+      card.append(media, body);
+      fragment.appendChild(card);
+    });
+
+    gridEl.appendChild(fragment);
+    gridEl.hidden = false;
+  }
+
+  return {
+    detectColumnMapping,
+    mapRecordToProduct,
+    filterActiveProducts,
+    filterProducts,
+    formatCurrency,
+    formatPrice,
+    showStatus,
+    renderGrid,
+  };
+})();
