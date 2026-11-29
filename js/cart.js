@@ -68,7 +68,7 @@ const CartModule = (() => {
    */
   function buildWhatsAppUrl() {
     const lines = [
-      "Hola BABY-STORE, quiero realizar la siguiente compra:",
+      "Hola BABY STORE, quiero realizar la siguiente compra:",
       "",
       ...items.map((item) => {
         const tallaInfo = item.talla ? ` (Talla: ${item.talla})` : "";
