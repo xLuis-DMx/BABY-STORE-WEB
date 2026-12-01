@@ -394,6 +394,7 @@
     try {
       const res = await InventoryApi.postAction("adminLogin", { username, password });
       if (!res || !res.ok || !res.token) {
+        console.error("[Admin] Fallo en adminLogin:", res);
         showLoginView((res && res.message) || "Credenciales inválidas.");
         return;
       }
@@ -402,6 +403,7 @@
       dom.loginForm.reset();
       await loadOrders();
     } catch (error) {
+      console.error("[Admin] Error en handleLogin:", error);
       showLoginView(error.message || "Error de conexión al iniciar sesión.");
     } finally {
       state.isBusy = false;
@@ -458,5 +460,9 @@
     }
   }
 
-  document.addEventListener("DOMContentLoaded", init);
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
 })();

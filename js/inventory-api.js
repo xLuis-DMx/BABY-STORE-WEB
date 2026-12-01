@@ -72,7 +72,8 @@ const InventoryApi = (() => {
         },
         body: JSON.stringify({ action, ...payload }),
       });
-    } catch {
+    } catch (networkError) {
+      console.error(`[InventoryApi] Error en POST (${action}):`, networkError);
       throw new Error("No se pudo conectar con el servidor. Verifica tu conexión.");
     }
 
