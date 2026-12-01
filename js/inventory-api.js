@@ -52,12 +52,12 @@ const InventoryApi = (() => {
   }
 
   /**
-   * Envía la solicitud de compra a Google Apps Script para validar stock,
-   * descontar unidades con LockService y registrar el pedido.
-   * @param {{ idempotencyKey: string, customer: Object, items: Array<{ id: string, quantity: number }> }} orderPayload
+   * Envía una petición POST JSON al Worker / Google Apps Script.
+   * @param {string} action
+   * @param {Object} [payload]
    * @returns {Promise<Object>}
    */
-  async function submitOrder(orderPayload) {
+  async function postAction(action, payload = {}) {
     if (!isConfigured()) {
       throw new Error("Falta configurar APPS_SCRIPT_URL en js/config.js.");
     }
@@ -70,14 +70,14 @@ const InventoryApi = (() => {
         headers: {
           "Content-Type": "text/plain;charset=utf-8",
         },
-        body: JSON.stringify(orderPayload),
+        body: JSON.stringify({ action, ...payload }),
       });
     } catch {
-      throw new Error("No se pudo conectar con el servidor de pedidos. Verifica tu conexión.");
+      throw new Error("No se pudo conectar con el servidor. Verifica tu conexión.");
     }
 
     if (!response.ok) {
-      throw new Error(`Error HTTP ${response.status} al procesar el pedido.`);
+      throw new Error(`Error HTTP ${response.status} al comunicarse con el servidor.`);
     }
 
     let data;
@@ -90,9 +90,19 @@ const InventoryApi = (() => {
     return data;
   }
 
+  /**
+   * Registra un pedido del cliente en estado PENDIENTE.
+   * @param {{ idempotencyKey: string, customer: Object, items: Array<{ id: string, quantity: number }> }} orderPayload
+   * @returns {Promise<Object>}
+   */
+  function submitOrder(orderPayload) {
+    return postAction("createOrder", orderPayload);
+  }
+
   return {
     isConfigured,
     fetchLiveProducts,
+    postAction,
     submitOrder,
   };
 })();

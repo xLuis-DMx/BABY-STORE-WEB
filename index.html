@@ -230,18 +230,18 @@
         </div>
       </div>
       <div class="cart-actions">
-        <button type="button" id="cart-checkout-btn" class="btn btn-primary btn-full" disabled>
-          Confirmar compra
+        <button type="button" id="cart-checkout-btn" class="btn btn-whatsapp btn-full" disabled>
+          ENVIAR PEDIDO POR WHATSAPP
         </button>
         <button type="button" id="cart-clear-btn" class="btn btn-outline btn-full" disabled>
           Vaciar carrito
         </button>
       </div>
-      <p class="cart-note">Completa tus datos en el siguiente paso para validar stock y registrar tu pedido.</p>
+      <p class="cart-note">Completa tus datos en el siguiente paso para registrar tu pedido y enviarlo por WhatsApp.</p>
     </div>
   </aside>
 
-  <!-- Modal de Confirmación de Compra (Checkout) -->
+  <!-- Modal de Envío de Pedido (Checkout) -->
   <div id="checkout-backdrop" class="backdrop" hidden></div>
   <section
     id="checkout-modal"
@@ -253,7 +253,7 @@
     hidden
   >
     <div class="checkout-modal-header">
-      <h2 id="checkout-modal-title">Confirmar compra</h2>
+      <h2 id="checkout-modal-title">Datos para tu pedido</h2>
       <button type="button" id="checkout-close-btn" class="icon-btn" aria-label="Cerrar ventana">&times;</button>
     </div>
 
@@ -305,26 +305,26 @@
 
         <div id="checkout-error-box" class="checkout-error-box" hidden></div>
 
-        <button type="submit" id="checkout-submit-btn" class="btn btn-primary btn-full">
-          Confirmar pedido
+        <button type="submit" id="checkout-submit-btn" class="btn btn-whatsapp btn-full">
+          ENVIAR PEDIDO POR WHATSAPP
         </button>
       </form>
     </div>
 
     <div id="checkout-success-view" class="checkout-modal-body checkout-success" hidden>
-      <div class="success-badge">Pedido confirmado</div>
-      <h3>¡Compra registrada correctamente!</h3>
-      <p>Tu inventario fue validado y reservado en nuestro sistema.</p>
+      <div class="success-badge">Pedido registrado (PENDIENTE)</div>
+      <h3>¡Tu pedido fue enviado!</h3>
+      <p>Tu solicitud quedó registrada en nuestro sistema en estado pendiente de revisión. Si WhatsApp no se abrió automáticamente, pulsa el botón de abajo.</p>
       <div class="order-number-box">
-        <span>Número de pedido</span>
+        <span>Código de pedido</span>
         <strong id="checkout-order-number">-</strong>
       </div>
       <p class="checkout-success-total-line">
-        Total confirmado: <strong id="checkout-success-total">S/ 0.00</strong>
+        Total del pedido: <strong id="checkout-success-total">S/ 0.00</strong>
       </p>
       <div class="cart-actions">
         <button type="button" id="checkout-whatsapp-btn" class="btn btn-whatsapp btn-full">
-          Enviar pedido por WhatsApp
+          ENVIAR PEDIDO POR WHATSAPP
         </button>
         <button type="button" id="checkout-done-btn" class="btn btn-outline btn-full">
           Seguir comprando

@@ -130,9 +130,9 @@ const CheckoutModule = (() => {
   /**
    * Construye el mensaje de WhatsApp solo después de que el servidor confirmó el pedido.
    */
-  function buildConfirmedWhatsAppUrl(orderId, customer, confirmedItems, confirmedTotal) {
+  function buildOrderWhatsAppUrl(orderId, customer, verifiedItems, verifiedTotal) {
     const lines = [
-      `Hola BABY STORE, confirmé mi pedido *${orderId}*:`,
+      `Hola BABY STORE, envío mi pedido *${orderId}* (Estado: PENDIENTE):`,
       "",
       `*Cliente:* ${customer.nombre}`,
       `*WhatsApp:* ${customer.whatsapp}`,
@@ -146,7 +146,7 @@ const CheckoutModule = (() => {
     }
 
     lines.push("", "*Productos:*");
-    confirmedItems.forEach((item) => {
+    verifiedItems.forEach((item) => {
       const tallaInfo = item.talla ? ` (Talla: ${item.talla})` : "";
       const unitInfo = `P.U.: ${ProductsModule.formatCurrency(item.unitPrice)}`;
       const subInfo = `Subtotal: ${ProductsModule.formatCurrency(item.subtotal)}`;
@@ -155,7 +155,7 @@ const CheckoutModule = (() => {
       );
     });
 
-    lines.push("", `*Total:* ${ProductsModule.formatCurrency(confirmedTotal)}`);
+    lines.push("", `*Total:* ${ProductsModule.formatCurrency(verifiedTotal)}`);
 
     const text = encodeURIComponent(lines.join("\n"));
     return `https://wa.me/${BABY_STORE_CONFIG.WHATSAPP_NUMBER}?text=${text}`;
@@ -252,7 +252,7 @@ const CheckoutModule = (() => {
     setError("");
     if (submitBtn) {
       submitBtn.disabled = true;
-      submitBtn.textContent = "Validando inventario...";
+      submitBtn.textContent = "Registrando pedido...";
     }
 
     try {
@@ -303,61 +303,49 @@ const CheckoutModule = (() => {
         return;
       }
 
-      // Compra confirmada exclusivamente con datos devueltos por el servidor
+      // Pedido guardado en estado PENDIENTE con datos verificados por el servidor
       const orderId = result.orderId.trim();
-      const confirmedTotal = result.total;
-      const confirmedItems = result.items;
+      const verifiedTotal = result.total;
+      const verifiedItems = result.items;
+
+      const waUrl = buildOrderWhatsAppUrl(
+        orderId,
+        customer,
+        verifiedItems,
+        verifiedTotal
+      );
 
       CartModule.showToast(
         "success",
-        "¡Compra registrada correctamente!",
-        `Número de pedido: ${orderId}`
+        "¡Pedido registrado correctamente!",
+        `Código: ${orderId} · Estado: PENDIENTE`
       );
 
       if (orderNumberEl) orderNumberEl.textContent = orderId;
       if (successTotalEl) {
-        successTotalEl.textContent = ProductsModule.formatCurrency(confirmedTotal);
+        successTotalEl.textContent = ProductsModule.formatCurrency(verifiedTotal);
       }
 
       if (whatsappBtn) {
-        const waUrl = buildConfirmedWhatsAppUrl(
-          orderId,
-          customer,
-          confirmedItems,
-          confirmedTotal
-        );
         whatsappBtn.onclick = () => {
           window.open(waUrl, "_blank", "noopener,noreferrer");
         };
       }
 
-      // Limpiar clave solo cuando el pedido quedó confirmado; en reintentos se conserva
+      // Limpiar clave solo cuando el pedido quedó registrado; en reintentos se conserva
       currentIdempotencyKey = "";
       lastOperationSignature = "";
       form.reset();
       if (formView) formView.hidden = true;
       if (successView) successView.hidden = false;
 
-      // Limpiar carrito tras confirmación del servidor
+      // Limpiar carrito y abrir WhatsApp automáticamente después de guardar el pedido
       CartModule.clear({ silent: true });
-
-      // Actualizar catálogo en bloque independiente para no afectar la confirmación exitosa
-      if (window.BabyStoreApp && typeof window.BabyStoreApp.refreshCatalog === "function") {
-        try {
-          await window.BabyStoreApp.refreshCatalog({ showUpdatedToast: true });
-        } catch (refreshError) {
-          console.warn("Pedido confirmado, pero falló la actualización visual del catálogo:", refreshError);
-          CartModule.showToast(
-            "info",
-            "Tu pedido fue confirmado",
-            "El inventario no pudo actualizarse visualmente en este momento."
-          );
-        }
-      }
+      window.open(waUrl, "_blank", "noopener,noreferrer");
     } catch (error) {
       CartModule.showToast(
         "error",
-        "No se pudo procesar tu compra. Inténtalo nuevamente.",
+        "No se pudo registrar tu pedido. Inténtalo nuevamente.",
         error.message || ""
       );
       setError(error.message || "Error de conexión con el servidor.");
@@ -365,7 +353,7 @@ const CheckoutModule = (() => {
       isSubmitting = false;
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.textContent = "Confirmar pedido";
+        submitBtn.textContent = "ENVIAR PEDIDO POR WHATSAPP";
       }
     }
   }
