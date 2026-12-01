@@ -9,87 +9,86 @@ const InventoryApi = (() => {
    */
   function isConfigured() {
     const url = BABY_STORE_CONFIG.APPS_SCRIPT_URL;
-    return typeof url === "string" && /^https:\/\/script\.google\.com\/macros\/s\/.+\/exec/i.test(url.trim());
-  }
+    return typeof url === "string" && /^https:\/\/baby-store-api\.luisfernandodelgadomedina\.workers\.dev\/?$/i.test(url.trim())
 
-  /**
-   * Consulta productos y stock en tiempo real desde Google Apps Script.
-   * @returns {Promise<{ headers: string[], records: Object[], isEmpty: boolean }>}
-   */
-  async function fetchLiveProducts() {
-    if (!isConfigured()) {
-      throw new Error("La URL de la API de Google Apps Script aún no está configurada.");
+    /**
+     * Consulta productos y stock en tiempo real desde Google Apps Script.
+     * @returns {Promise<{ headers: string[], records: Object[], isEmpty: boolean }>}
+     */
+    async function fetchLiveProducts() {
+      if (!isConfigured()) {
+        throw new Error("La URL de la API de Google Apps Script aún no está configurada.");
+      }
+
+      const baseUrl = BABY_STORE_CONFIG.APPS_SCRIPT_URL.trim();
+      const separator = baseUrl.includes("?") ? "&" : "?";
+      const url = `${baseUrl}${separator}action=products&_ts=${Date.now()}`;
+
+      let response;
+      try {
+        response = await fetch(url, { method: "GET", cache: "no-store" });
+      } catch {
+        throw new Error("Error de conexión al consultar el inventario en Google Apps Script.");
+      }
+
+      if (!response.ok) {
+        throw new Error(`La API de inventario respondió con HTTP ${response.status}.`);
+      }
+
+      const data = await response.json();
+      if (!data || !data.ok || !Array.isArray(data.products)) {
+        throw new Error((data && data.message) || "Respuesta inválida del servidor de inventario.");
+      }
+
+      return {
+        headers: BABY_STORE_CONFIG.EXPECTED_HEADERS.slice(),
+        records: data.products,
+        isEmpty: data.products.length === 0,
+      };
     }
 
-    const baseUrl = BABY_STORE_CONFIG.APPS_SCRIPT_URL.trim();
-    const separator = baseUrl.includes("?") ? "&" : "?";
-    const url = `${baseUrl}${separator}action=products&_ts=${Date.now()}`;
+    /**
+     * Envía la solicitud de compra a Google Apps Script para validar stock,
+     * descontar unidades con LockService y registrar el pedido.
+     * @param {{ idempotencyKey: string, customer: Object, items: Array<{ id: string, quantity: number }> }} orderPayload
+     * @returns {Promise<Object>}
+     */
+    async function submitOrder(orderPayload) {
+      if (!isConfigured()) {
+        throw new Error("Falta configurar APPS_SCRIPT_URL en js/config.js.");
+      }
 
-    let response;
-    try {
-      response = await fetch(url, { method: "GET", cache: "no-store" });
-    } catch {
-      throw new Error("Error de conexión al consultar el inventario en Google Apps Script.");
-    }
+      let response;
+      try {
+        // Se usa text/plain para evitar preflight CORS OPTIONS en Google Apps Script
+        response = await fetch(BABY_STORE_CONFIG.APPS_SCRIPT_URL.trim(), {
+          method: "POST",
+          headers: {
+            "Content-Type": "text/plain;charset=utf-8",
+          },
+          body: JSON.stringify(orderPayload),
+        });
+      } catch {
+        throw new Error("No se pudo conectar con el servidor de pedidos. Verifica tu conexión.");
+      }
 
-    if (!response.ok) {
-      throw new Error(`La API de inventario respondió con HTTP ${response.status}.`);
-    }
+      if (!response.ok) {
+        throw new Error(`Error HTTP ${response.status} al procesar el pedido.`);
+      }
 
-    const data = await response.json();
-    if (!data || !data.ok || !Array.isArray(data.products)) {
-      throw new Error((data && data.message) || "Respuesta inválida del servidor de inventario.");
+      let data;
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error("El servidor devolvió una respuesta no válida.");
+      }
+
+      return data;
     }
 
     return {
-      headers: BABY_STORE_CONFIG.EXPECTED_HEADERS.slice(),
-      records: data.products,
-      isEmpty: data.products.length === 0,
+      isConfigured,
+      fetchLiveProducts,
+      submitOrder,
     };
-  }
-
-  /**
-   * Envía la solicitud de compra a Google Apps Script para validar stock,
-   * descontar unidades con LockService y registrar el pedido.
-   * @param {{ idempotencyKey: string, customer: Object, items: Array<{ id: string, quantity: number }> }} orderPayload
-   * @returns {Promise<Object>}
-   */
-  async function submitOrder(orderPayload) {
-    if (!isConfigured()) {
-      throw new Error("Falta configurar APPS_SCRIPT_URL en js/config.js.");
-    }
-
-    let response;
-    try {
-      // Se usa text/plain para evitar preflight CORS OPTIONS en Google Apps Script
-      response = await fetch(BABY_STORE_CONFIG.APPS_SCRIPT_URL.trim(), {
-        method: "POST",
-        headers: {
-          "Content-Type": "text/plain;charset=utf-8",
-        },
-        body: JSON.stringify(orderPayload),
-      });
-    } catch {
-      throw new Error("No se pudo conectar con el servidor de pedidos. Verifica tu conexión.");
-    }
-
-    if (!response.ok) {
-      throw new Error(`Error HTTP ${response.status} al procesar el pedido.`);
-    }
-
-    let data;
-    try {
-      data = await response.json();
-    } catch {
-      throw new Error("El servidor devolvió una respuesta no válida.");
-    }
-
-    return data;
-  }
-
-  return {
-    isConfigured,
-    fetchLiveProducts,
-    submitOrder,
-  };
-})();
+  }) ();
