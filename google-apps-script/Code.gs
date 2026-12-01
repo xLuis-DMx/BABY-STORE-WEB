@@ -11,16 +11,6 @@ const CONFIG = {
   PRODUCTS_SHEET_NAME: "Hoja 1",
   ORDERS_SHEET_NAME: "Pedidos",
   LOCK_TIMEOUT_MS: 15000,
-  TRACK_RATE_LIMIT_MAX: 20,
-  TRACK_RATE_LIMIT_WINDOW_SEC: 60,
-  VALID_ORDER_STATUSES: [
-    "Pendiente",
-    "Confirmado",
-    "En preparación",
-    "Enviado",
-    "Entregado",
-    "Cancelado",
-  ],
   REQUIRED_PRODUCT_HEADERS: ["ID", "Nombre", "Precio", "Stock", "Estado"],
   ORDERS_HEADERS: [
     "ID Pedido",
@@ -39,7 +29,6 @@ const CONFIG = {
     "Subtotal",
     "Total Compra",
     "Estado Pedido",
-    "Estado",
     "Detalle JSON",
   ],
 };
@@ -61,52 +50,6 @@ function doGet(e) {
         action: action,
         products: products,
         timestamp: new Date().toISOString(),
-      });
-    }
-
-    if (action === "trackOrder") {
-      if (!checkTrackingRateLimit_()) {
-        return jsonResponse_({
-          ok: false,
-          code: "RATE_LIMITED",
-          message: "Demasiadas consultas en poco tiempo. Espera unos segundos antes de intentar nuevamente.",
-        });
-      }
-
-      const rawOrderId = e && e.parameter ? e.parameter.orderId : "";
-      const orderId = sanitizeText_(rawOrderId, 40).toUpperCase();
-
-      if (!/^BS-\d{8}-\d{4}$/.test(orderId)) {
-        return jsonResponse_({
-          ok: false,
-          code: "INVALID_ORDER_ID",
-          message: "Ingresa un número de pedido válido (ejemplo: BS-20261201-9758).",
-        });
-      }
-
-      const ss = SpreadsheetApp.getActiveSpreadsheet();
-      const ordersSheet = ss.getSheetByName(CONFIG.ORDERS_SHEET_NAME);
-      if (!ordersSheet) {
-        return jsonResponse_({
-          ok: false,
-          code: "ORDER_NOT_FOUND",
-          message: "No encontramos un pedido con ese número.",
-        });
-      }
-
-      const trackedOrder = trackOrderById_(ordersSheet, orderId);
-      if (!trackedOrder) {
-        return jsonResponse_({
-          ok: false,
-          code: "ORDER_NOT_FOUND",
-          message: "No encontramos un pedido con ese número. Verifica e inténtalo nuevamente.",
-        });
-      }
-
-      return jsonResponse_({
-        ok: true,
-        action: "trackOrder",
-        order: trackedOrder,
       });
     }
 
@@ -373,7 +316,6 @@ function processOrder_(payload) {
       "Subtotal": verifiedLines.map((l) => l.subtotal.toFixed(2)).join(" | "),
       "Total Compra": serverTotal.toFixed(2),
       "Estado Pedido": "Confirmado",
-      "Estado": "Confirmado",
       "Detalle JSON": JSON.stringify(structuredItems),
     };
 
@@ -722,90 +664,6 @@ function findOrderByIdempotencyKey_(ordersSheet, key) {
     }
   }
   return null;
-}
-
-/**
- * Consulta únicamente el pedido solicitado por su número de pedido,
- * devolviendo solo datos no sensibles para el seguimiento público.
- */
-function trackOrderById_(ordersSheet, orderId) {
-  const lastRow = ordersSheet.getLastRow();
-  if (lastRow <= 1) return null;
-
-  const lastCol = ordersSheet.getLastColumn();
-  const headers = ordersSheet.getRange(1, 1, 1, lastCol).getValues()[0].map(String);
-  const colIndex = {};
-  headers.forEach((h, idx) => {
-    colIndex[h.trim()] = idx;
-  });
-
-  const idIdx = colIndex["ID Pedido"];
-  if (idIdx === undefined) return null;
-
-  const values = ordersSheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
-  for (let i = 0; i < values.length; i += 1) {
-    const row = values[i];
-    if (String(row[idIdx]).trim().toUpperCase() === orderId) {
-      const items = extractOrderItemsFromRow_(row, colIndex).map((item) => ({
-        nombre: item.nombre,
-        talla: item.talla,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        subtotal: item.subtotal,
-      }));
-
-      const parsedTotal =
-        colIndex["Total Compra"] !== undefined
-          ? parseStrictPrice_(row[colIndex["Total Compra"]])
-          : 0;
-
-      const rawStatus =
-        colIndex["Estado"] !== undefined && String(row[colIndex["Estado"]]).trim() !== ""
-          ? row[colIndex["Estado"]]
-          : colIndex["Estado Pedido"] !== undefined
-          ? row[colIndex["Estado Pedido"]]
-          : "Confirmado";
-
-      return {
-        orderId: String(row[idIdx]).trim(),
-        fechaHora:
-          colIndex["Fecha y Hora"] !== undefined
-            ? String(row[colIndex["Fecha y Hora"]]).trim()
-            : "",
-        estado: normalizeOrderStatus_(rawStatus),
-        total: parsedTotal !== null ? parsedTotal : 0,
-        items: items,
-      };
-    }
-  }
-
-  return null;
-}
-
-function normalizeOrderStatus_(rawStatus) {
-  const normalizedInput = normalizeText_(rawStatus);
-  const match = CONFIG.VALID_ORDER_STATUSES.find(
-    (status) => normalizeText_(status) === normalizedInput
-  );
-  return match || "Confirmado";
-}
-
-/**
- * Protección básica contra consultas masivas en seguimiento de pedidos.
- */
-function checkTrackingRateLimit_() {
-  try {
-    const cache = CacheService.getScriptCache();
-    const key = "bs_track_rate_count";
-    const current = Number(cache.get(key) || "0");
-    if (current >= CONFIG.TRACK_RATE_LIMIT_MAX) {
-      return false;
-    }
-    cache.put(key, String(current + 1), CONFIG.TRACK_RATE_LIMIT_WINDOW_SEC);
-    return true;
-  } catch (cacheError) {
-    return true;
-  }
 }
 
 function splitPipeField_(value) {

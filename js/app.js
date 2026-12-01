@@ -221,9 +221,6 @@
     if (typeof CheckoutModule !== "undefined") {
       CheckoutModule.init();
     }
-    if (typeof OrderTrackingModule !== "undefined") {
-      OrderTrackingModule.init();
-    }
     bindEvents();
     loadCatalog();
   }

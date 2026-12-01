@@ -66,7 +66,6 @@
         <a href="#favoritos" class="nav-link nav-link-fav">
           Mis favoritos <span id="favorites-count" class="nav-badge">0</span>
         </a>
-        <a href="#seguimiento" class="nav-link">Mis pedidos</a>
       </nav>
 
       <div class="header-actions">
@@ -186,61 +185,6 @@
         </div>
 
         <div id="favorites-grid" class="products-grid" hidden></div>
-      </div>
-    </section>
-
-    <!-- Sección Seguimiento de Pedidos -->
-    <section id="seguimiento" class="tracking-section">
-      <div class="container">
-        <div class="tracking-card">
-          <div class="tracking-header">
-            <h2 class="section-title">Seguimiento de pedidos</h2>
-            <p class="section-subtitle">Ingresa tu número de pedido para ver el estado actual de tu compra.</p>
-          </div>
-
-          <form id="order-tracking-form" class="tracking-form" novalidate>
-            <label for="tracking-order-id" class="sr-only">Número de pedido</label>
-            <input
-              type="text"
-              id="tracking-order-id"
-              class="tracking-input"
-              placeholder="Ej. BS-20261201-9758"
-              autocomplete="off"
-              required
-            >
-            <button type="submit" id="tracking-submit-btn" class="btn btn-primary">
-              Consultar pedido
-            </button>
-          </form>
-
-          <div id="tracking-status-box" class="status-box" hidden role="status" aria-live="polite"></div>
-
-          <div id="tracking-result" class="tracking-result" hidden>
-            <div class="tracking-result-top">
-              <div>
-                <span class="tracking-meta-label">Pedido</span>
-                <strong id="tracking-result-id" class="tracking-order-code">-</strong>
-                <span id="tracking-result-date" class="tracking-date">-</span>
-              </div>
-              <span id="tracking-result-badge" class="order-status-badge">Confirmado</span>
-            </div>
-
-            <div id="tracking-cancelled-alert" class="tracking-cancelled-alert" hidden>
-              Este pedido ha sido cancelado. Si tienes dudas, contáctanos por WhatsApp.
-            </div>
-
-            <ol id="tracking-timeline" class="tracking-timeline" aria-label="Progreso del pedido"></ol>
-
-            <div class="tracking-items-box">
-              <h3>Productos del pedido</h3>
-              <ul id="tracking-items-list" class="tracking-items-list"></ul>
-              <div class="tracking-total-row">
-                <span>Total confirmado</span>
-                <strong id="tracking-result-total">S/ 0.00</strong>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
     </section>
   </main>
@@ -397,7 +341,6 @@
   <script src="js/favorites.js"></script>
   <script src="js/cart.js"></script>
   <script src="js/checkout.js"></script>
-  <script src="js/order-tracking.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

@@ -90,48 +90,9 @@ const InventoryApi = (() => {
     return data;
   }
 
-  /**
-   * Consulta el estado de un pedido por su número de pedido mediante el Worker.
-   * Devuelve únicamente información no sensible del pedido.
-   * @param {string} orderId
-   * @returns {Promise<Object>}
-   */
-  async function trackOrder(orderId) {
-    if (!isConfigured()) {
-      throw new Error("Falta configurar la URL del servicio en js/config.js.");
-    }
-
-    const baseUrl = BABY_STORE_CONFIG.APPS_SCRIPT_URL.trim();
-    const separator = baseUrl.includes("?") ? "&" : "?";
-    const url = `${baseUrl}${separator}action=trackOrder&orderId=${encodeURIComponent(
-      String(orderId || "").trim()
-    )}&_ts=${Date.now()}`;
-
-    let response;
-    try {
-      response = await fetch(url, { method: "GET", cache: "no-store" });
-    } catch {
-      throw new Error("No se pudo conectar con el servicio de seguimiento. Verifica tu conexión.");
-    }
-
-    if (!response.ok) {
-      throw new Error(`El servidor respondió con HTTP ${response.status}.`);
-    }
-
-    let data;
-    try {
-      data = await response.json();
-    } catch {
-      throw new Error("El servidor devolvió una respuesta no válida.");
-    }
-
-    return data;
-  }
-
   return {
     isConfigured,
     fetchLiveProducts,
     submitOrder,
-    trackOrder,
   };
 })();
