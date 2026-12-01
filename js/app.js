@@ -218,9 +218,6 @@
     if (typeof FavoritesModule !== "undefined") {
       FavoritesModule.init();
     }
-    if (typeof CheckoutModule !== "undefined") {
-      CheckoutModule.init();
-    }
     bindEvents();
     loadCatalog();
   }

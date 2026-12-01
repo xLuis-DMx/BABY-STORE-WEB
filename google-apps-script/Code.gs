@@ -1069,23 +1069,14 @@ function splitPipeField_(value) {
 }
 
 function validateCustomer_(customer) {
-  if (!customer || typeof customer !== "object") {
-    return { valid: false, message: "Faltan los datos del cliente." };
-  }
+  const safe = customer && typeof customer === "object" ? customer : {};
 
-  const nombre = sanitizeText_(customer.nombre, 120);
-  const whatsapp = sanitizeText_(customer.whatsapp, 30);
-  const direccion = sanitizeText_(customer.direccion, 200);
-  const referencia = sanitizeText_(customer.referencia, 200);
-  const metodoEntrega = sanitizeText_(customer.metodoEntrega, 60);
-  const observaciones = sanitizeText_(customer.observaciones || "", 300);
-
-  if (!nombre || !whatsapp || !direccion || !referencia || !metodoEntrega) {
-    return {
-      valid: false,
-      message: "Completa todos los campos obligatorios del cliente.",
-    };
-  }
+  const nombre = sanitizeText_(safe.nombre, 120) || "Pedido vía WhatsApp";
+  const whatsapp = sanitizeText_(safe.whatsapp, 30) || "-";
+  const direccion = sanitizeText_(safe.direccion, 200) || "Por coordinar en WhatsApp";
+  const referencia = sanitizeText_(safe.referencia, 200) || "-";
+  const metodoEntrega = sanitizeText_(safe.metodoEntrega, 60) || "WhatsApp";
+  const observaciones = sanitizeText_(safe.observaciones || "", 300);
 
   return {
     valid: true,

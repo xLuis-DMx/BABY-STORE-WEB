@@ -278,33 +278,71 @@ const CartModule = (() => {
   }
 
   /**
-   * Genera el enlace de WhatsApp con el resumen detallado del pedido en Soles.
+   * Genera el enlace de WhatsApp con nombre, cantidad, precio y total en Soles.
    * @returns {string}
    */
   function buildWhatsAppUrl() {
     const totalAmount = getSubtotalAmount();
     const lines = [
-      "Hola BABY STORE, quiero realizar la siguiente compra:",
+      "Hola ABI STORE, quiero realizar el siguiente pedido:",
       "",
       ...items.map((item) => {
         const tallaInfo = item.talla ? ` (Talla: ${item.talla})` : "";
+        const unitPrice = ProductsModule.formatCurrency(item.precioNumerico);
         const itemSubtotal = ProductsModule.formatCurrency(
           item.precioNumerico * item.quantity
         );
-        return `- ${item.quantity} x ${item.nombre}${tallaInfo} — Subtotal: ${itemSubtotal}`;
+        return `- ${item.quantity} × ${item.nombre}${tallaInfo} — Precio: ${unitPrice} | Subtotal: ${itemSubtotal}`;
       }),
       "",
       `Total de unidades: ${getTotalCount()}`,
-      `Total de compra: ${ProductsModule.formatCurrency(totalAmount)}`,
+      `Total de la compra: ${ProductsModule.formatCurrency(totalAmount)}`,
     ];
 
     const message = encodeURIComponent(lines.join("\n"));
     return `https://wa.me/${BABY_STORE_CONFIG.WHATSAPP_NUMBER}?text=${message}`;
   }
 
+  function generateQuickOrderKey() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return window.crypto.randomUUID();
+    }
+    return `wa-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
   function checkoutWhatsApp() {
     if (items.length === 0) return;
-    window.open(buildWhatsAppUrl(), "_blank", "noopener,noreferrer");
+
+    const waUrl = buildWhatsAppUrl();
+    const orderItems = items.map((item) => ({
+      id: item.id,
+      quantity: item.quantity,
+    }));
+
+    // Abrir WhatsApp directamente sin formularios ni pasos intermedios
+    window.open(waUrl, "_blank", "noopener,noreferrer");
+
+    // Registrar pedido como PENDIENTE en segundo plano si la API está disponible (sin descontar stock)
+    if (typeof InventoryApi !== "undefined" && InventoryApi.isConfigured()) {
+      InventoryApi.submitOrder({
+        idempotencyKey: generateQuickOrderKey(),
+        customer: {
+          nombre: "Pedido vía WhatsApp",
+          whatsapp: "-",
+          direccion: "Por coordinar en WhatsApp",
+          referencia: "-",
+          metodoEntrega: "WhatsApp",
+          observaciones: "",
+        },
+        items: orderItems,
+      }).catch(() => {
+        // No interrumpir el envío por WhatsApp si falla el registro en segundo plano
+      });
+    }
+
+    clear({ silent: true });
+    closeDrawer();
+    showToast("success", "¡Pedido enviado por WhatsApp!", "Tu pedido quedó listo para revisión.");
   }
 
   function render() {
@@ -469,11 +507,7 @@ const CartModule = (() => {
     closeBtn?.addEventListener("click", closeDrawer);
     backdrop?.addEventListener("click", closeDrawer);
     clearBtn?.addEventListener("click", () => clear());
-    checkoutBtn?.addEventListener("click", () => {
-      if (typeof CheckoutModule !== "undefined") {
-        CheckoutModule.openModal();
-      }
-    });
+    checkoutBtn?.addEventListener("click", checkoutWhatsApp);
 
     render();
   }
