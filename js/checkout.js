@@ -4,7 +4,7 @@
  */
 const CheckoutModule = (() => {
   let currentIdempotencyKey = "";
-  let lastItemsSignature = "";
+  let lastOperationSignature = "";
   let isSubmitting = false;
 
   function generateIdempotencyKey() {
@@ -14,11 +14,28 @@ const CheckoutModule = (() => {
     return `bs-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   }
 
-  function getItemsSignature(items) {
-    return items
-      .map((item) => `${String(item.id)}:${Number(item.quantity)}`)
+  function roundMoney(amount) {
+    return Math.round((amount + Number.EPSILON) * 100) / 100;
+  }
+
+  function getOperationSignature(customer, items) {
+    const itemsPart = items
+      .map((item) => `${String(item.id).trim()}:${Number(item.quantity)}`)
       .sort()
       .join("|");
+
+    const customerPart = [
+      customer.nombre,
+      customer.whatsapp,
+      customer.direccion,
+      customer.referencia,
+      customer.metodoEntrega,
+      customer.observaciones,
+    ]
+      .map((val) => String(val || "").trim())
+      .join("|");
+
+    return `${customerPart}::${itemsPart}`;
   }
 
   function getElements() {
@@ -89,11 +106,6 @@ const CheckoutModule = (() => {
     const { modal, backdrop, formView, successView } = getElements();
     if (!modal || !backdrop) return;
 
-    const signature = getItemsSignature(items);
-    if (!currentIdempotencyKey || signature !== lastItemsSignature) {
-      currentIdempotencyKey = generateIdempotencyKey();
-      lastItemsSignature = signature;
-    }
     setError("");
     if (formView) formView.hidden = false;
     if (successView) successView.hidden = true;
@@ -163,7 +175,7 @@ const CheckoutModule = (() => {
     }
     if (!Array.isArray(result.items) || result.items.length === 0) return false;
 
-    return result.items.every((item) => {
+    const itemsValid = result.items.every((item) => {
       if (!item || typeof item !== "object") return false;
       const hasName = typeof item.nombre === "string" && item.nombre.trim() !== "";
       const hasQty = typeof item.quantity === "number" && Number.isInteger(item.quantity) && item.quantity > 0;
@@ -171,6 +183,15 @@ const CheckoutModule = (() => {
       const hasSub = typeof item.subtotal === "number" && Number.isFinite(item.subtotal) && item.subtotal >= 0;
       return hasName && hasQty && hasUnit && hasSub;
     });
+
+    if (!itemsValid) return false;
+
+    const sumSubtotals = roundMoney(
+      result.items.reduce((acc, item) => acc + item.subtotal, 0)
+    );
+    const serverTotal = roundMoney(result.total);
+
+    return sumSubtotals === serverTotal;
   }
 
   async function handleSubmit(event) {
@@ -218,6 +239,13 @@ const CheckoutModule = (() => {
         "La conexión de escritura (APPS_SCRIPT_URL) aún no está configurada en js/config.js."
       );
       return;
+    }
+
+    // Generar clave nueva si no existe o si cambió cualquier dato de la operación
+    const operationSignature = getOperationSignature(customer, items);
+    if (!currentIdempotencyKey || operationSignature !== lastOperationSignature) {
+      currentIdempotencyKey = generateIdempotencyKey();
+      lastOperationSignature = operationSignature;
     }
 
     isSubmitting = true;
@@ -305,7 +333,7 @@ const CheckoutModule = (() => {
 
       // Limpiar clave solo cuando el pedido quedó confirmado; en reintentos se conserva
       currentIdempotencyKey = "";
-      lastItemsSignature = "";
+      lastOperationSignature = "";
       form.reset();
       if (formView) formView.hidden = true;
       if (successView) successView.hidden = false;
