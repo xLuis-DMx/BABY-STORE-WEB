@@ -80,24 +80,29 @@ const SheetsService = (() => {
   }
 
   /**
+   * Normaliza un encabezado para comparaciones sin tildes, espacios ni mayúsculas.
+   * @param {string} value
+   * @returns {string}
+   */
+  function normalizeHeader(value) {
+    return String(value || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+  }
+
+  /**
    * Verifica qué columnas esperadas están presentes en la hoja.
    * @param {string[]} actualHeaders
    * @param {string[]} expectedHeaders
    * @returns {{ valid: boolean, missing: string[] }}
    */
   function validateHeaders(actualHeaders, expectedHeaders = []) {
-    const normalizedActual = new Set(
-      actualHeaders.map((h) =>
-        String(h || "")
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .trim()
-          .toLowerCase()
-      )
-    );
+    const normalizedActual = new Set(actualHeaders.map(normalizeHeader));
 
     const missing = expectedHeaders.filter(
-      (expected) => !normalizedActual.has(expected.toLowerCase())
+      (expected) => !normalizedActual.has(normalizeHeader(expected))
     );
 
     return {

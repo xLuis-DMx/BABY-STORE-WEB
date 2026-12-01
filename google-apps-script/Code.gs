@@ -344,31 +344,17 @@ function processOrder_(payload) {
   } catch (writeError) {
     console.error("Error durante processOrder_:", writeError);
 
-    // Si el pedido YA fue agregado a "Pedidos", NO revertir el stock para evitar inconsistencias
+    // Si el pedido YA fue agregado a "Pedidos", NO revertir el stock ni confirmar como exitoso sin flush
     if (orderAppended) {
-      try {
-        SpreadsheetApp.flush();
-      } catch (flushError) {
-        console.error("Error al ejecutar flush tras registrar pedido:", flushError);
-      }
-
-      return {
-        ok: true,
-        duplicate: false,
-        orderId: orderId,
-        fechaHora: nowFormatted,
-        total: serverTotal,
-        items: verifiedLines.map((l) => ({
-          id: l.id,
-          nombre: l.nombre,
-          talla: l.talla,
-          quantity: l.quantity,
-          unitPrice: l.unitPrice,
-          subtotal: l.subtotal,
-          remainingStock: l.newStock,
-        })),
-        message: "¡Compra registrada correctamente!",
-      };
+      console.error(
+        "El pedido " + orderId + " fue agregado a Pedidos, pero falló la sincronización final:",
+        writeError
+      );
+      throw new Error(
+        "El pedido " +
+          orderId +
+          " se registró en Pedidos, pero ocurrió un error al sincronizar Google Sheets. Verifica la hoja antes de reintentar."
+      );
     }
 
     // Solo si el pedido NO se registró en "Pedidos", intentar compensar el stock modificado
@@ -413,21 +399,34 @@ function processOrder_(payload) {
 }
 
 /**
- * Obtiene la hoja de productos verificando encabezados reales.
+ * Verifica si una hoja contiene todos los encabezados obligatorios de productos.
+ */
+function hasRequiredProductHeaders_(sheet) {
+  if (!sheet) return false;
+  const lastCol = sheet.getLastColumn();
+  if (lastCol === 0) return false;
+  const headers = sheet
+    .getRange(1, 1, 1, lastCol)
+    .getValues()[0]
+    .map((h) => String(h).trim());
+  return CONFIG.REQUIRED_PRODUCT_HEADERS.every((req) => headers.indexOf(req) !== -1);
+}
+
+/**
+ * Obtiene la hoja de productos verificando encabezados reales
+ * incluso cuando exista una pestaña llamada "Hoja 1".
  */
 function getProductsSheet_(ss) {
   const byName = ss.getSheetByName(CONFIG.PRODUCTS_SHEET_NAME);
-  if (byName) return byName;
+  if (byName && hasRequiredProductHeaders_(byName)) {
+    return byName;
+  }
 
   const sheets = ss.getSheets();
   for (let i = 0; i < sheets.length; i += 1) {
     const sheet = sheets[i];
     if (sheet.getName() === CONFIG.ORDERS_SHEET_NAME) continue;
-    const lastCol = sheet.getLastColumn();
-    if (lastCol === 0) continue;
-    const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(String);
-    const hasRequired = CONFIG.REQUIRED_PRODUCT_HEADERS.every((req) => headers.includes(req));
-    if (hasRequired) return sheet;
+    if (hasRequiredProductHeaders_(sheet)) return sheet;
   }
 
   throw new Error("No se encontró la hoja de productos con las columnas requeridas.");
@@ -694,12 +693,36 @@ function parseStrictPrice_(value) {
   const raw = String(value !== undefined && value !== null ? value : "").trim();
   if (!raw) return null;
 
-  const cleaned = raw.replace(/[^\d.,-]/g, "").replace(/,/g, "");
-  if (!cleaned || !/^-?\d+(\.\d+)?$/.test(cleaned)) {
+  const cleaned = raw.replace(/[^\d.,-]/g, "").trim();
+  if (!cleaned) return null;
+
+  const lastComma = cleaned.lastIndexOf(",");
+  const lastDot = cleaned.lastIndexOf(".");
+  let normalized = cleaned;
+
+  if (lastComma !== -1 && lastDot !== -1) {
+    normalized =
+      lastComma > lastDot
+        ? cleaned.replace(/\./g, "").replace(",", ".")
+        : cleaned.replace(/,/g, "");
+  } else if (lastComma !== -1) {
+    const parts = cleaned.split(",");
+    normalized =
+      parts.length === 2 && parts[1].length !== 3
+        ? `${parts[0]}.${parts[1]}`
+        : cleaned.replace(/,/g, "");
+  } else if (lastDot !== -1) {
+    const parts = cleaned.split(".");
+    if (parts.length > 2) {
+      normalized = cleaned.replace(/\./g, "");
+    }
+  }
+
+  if (!/^-?\d+(\.\d+)?$/.test(normalized)) {
     return null;
   }
 
-  const parsed = Number(cleaned);
+  const parsed = Number(normalized);
   if (!Number.isFinite(parsed) || parsed < 0) {
     return null;
   }
