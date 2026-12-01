@@ -113,6 +113,9 @@
       if (isEmpty) {
         state.allProducts = [];
         state.activeProducts = [];
+        if (typeof FavoritesModule !== "undefined") {
+          FavoritesModule.syncWithCatalog([]);
+        }
         dom.summary.textContent = "0 productos registrados";
         ProductsModule.showStatus(
           dom.status,
@@ -131,6 +134,9 @@
       );
       state.activeProducts = ProductsModule.filterActiveProducts(state.allProducts);
       CartModule.syncWithCatalog(state.activeProducts);
+      if (typeof FavoritesModule !== "undefined") {
+        FavoritesModule.syncWithCatalog(state.activeProducts);
+      }
 
       if (state.activeProducts.length === 0) {
         dom.summary.textContent = "0 productos disponibles";
@@ -209,8 +215,14 @@
       dom.yearSpan.textContent = String(new Date().getFullYear());
     }
     CartModule.initDrawerControls();
+    if (typeof FavoritesModule !== "undefined") {
+      FavoritesModule.init();
+    }
     if (typeof CheckoutModule !== "undefined") {
       CheckoutModule.init();
+    }
+    if (typeof OrderTrackingModule !== "undefined") {
+      OrderTrackingModule.init();
     }
     bindEvents();
     loadCatalog();

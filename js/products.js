@@ -282,7 +282,31 @@ const ProductsModule = (() => {
       categoryTag.className = "product-category-tag";
       categoryTag.textContent = product.categoria;
 
-      media.append(img, categoryTag);
+      const isFav =
+        typeof FavoritesModule !== "undefined" &&
+        FavoritesModule.isFavorite(product.id);
+      const favBtn = document.createElement("button");
+      favBtn.type = "button";
+      favBtn.className = `favorite-btn${isFav ? " is-active" : ""}`;
+      favBtn.dataset.productId = product.id;
+      favBtn.setAttribute("aria-pressed", String(isFav));
+      favBtn.setAttribute(
+        "aria-label",
+        isFav ? "Quitar de favoritos" : "Agregar a favoritos"
+      );
+      if (typeof FavoritesModule !== "undefined") {
+        favBtn.appendChild(FavoritesModule.createHeartSvg(isFav));
+      } else {
+        favBtn.textContent = isFav ? "♥" : "♡";
+      }
+      favBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (typeof FavoritesModule !== "undefined") {
+          FavoritesModule.toggle(product);
+        }
+      });
+
+      media.append(img, categoryTag, favBtn);
 
       // Cuerpo
       const body = document.createElement("div");
