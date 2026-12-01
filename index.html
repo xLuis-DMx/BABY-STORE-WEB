@@ -172,22 +172,116 @@
         </div>
       </div>
       <div class="cart-actions">
-        <button type="button" id="cart-whatsapp-btn" class="btn btn-whatsapp btn-full" disabled>
-          Comprar por WhatsApp
+        <button type="button" id="cart-checkout-btn" class="btn btn-primary btn-full" disabled>
+          Confirmar compra
         </button>
         <button type="button" id="cart-clear-btn" class="btn btn-outline btn-full" disabled>
           Vaciar carrito
         </button>
       </div>
-      <p class="cart-note">Al finalizar, te redirigiremos a WhatsApp para coordinar tu pedido.</p>
+      <p class="cart-note">Completa tus datos en el siguiente paso para validar stock y registrar tu pedido.</p>
     </div>
   </aside>
+
+  <!-- Modal de Confirmación de Compra (Checkout) -->
+  <div id="checkout-backdrop" class="backdrop" hidden></div>
+  <section
+    id="checkout-modal"
+    class="checkout-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="checkout-modal-title"
+    aria-hidden="true"
+    hidden
+  >
+    <div class="checkout-modal-header">
+      <h2 id="checkout-modal-title">Confirmar compra</h2>
+      <button type="button" id="checkout-close-btn" class="icon-btn" aria-label="Cerrar ventana">&times;</button>
+    </div>
+
+    <div id="checkout-form-view" class="checkout-modal-body">
+      <div class="checkout-summary-box">
+        <h3>Resumen de tu pedido</h3>
+        <ul id="checkout-summary-list" class="checkout-summary-list"></ul>
+        <div class="checkout-summary-total-row">
+          <span>Total estimado</span>
+          <strong id="checkout-summary-total">S/ 0.00</strong>
+        </div>
+      </div>
+
+      <form id="checkout-form" class="checkout-form" novalidate>
+        <div class="form-group">
+          <label for="checkout-nombre">Nombre completo *</label>
+          <input type="text" id="checkout-nombre" name="nombre" required placeholder="Ej. María Pérez">
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="checkout-whatsapp">Número de WhatsApp *</label>
+            <input type="tel" id="checkout-whatsapp" name="whatsapp" required placeholder="Ej. 939212324">
+          </div>
+
+          <div class="form-group">
+            <label for="checkout-metodo">Método de entrega *</label>
+            <select id="checkout-metodo" name="metodoEntrega" required>
+              <option value="Delivery">Delivery</option>
+              <option value="Recojo en tienda">Recojo en tienda</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="checkout-direccion">Dirección de entrega *</label>
+          <input type="text" id="checkout-direccion" name="direccion" required placeholder="Av. / Jr. / Calle y número">
+        </div>
+
+        <div class="form-group">
+          <label for="checkout-referencia">Referencia de ubicación *</label>
+          <input type="text" id="checkout-referencia" name="referencia" required placeholder="Ej. Frente al parque, puerta verde">
+        </div>
+
+        <div class="form-group">
+          <label for="checkout-observaciones">Observaciones (opcional)</label>
+          <textarea id="checkout-observaciones" name="observaciones" rows="2" placeholder="Indicaciones adicionales para tu entrega"></textarea>
+        </div>
+
+        <div id="checkout-error-box" class="checkout-error-box" hidden></div>
+
+        <button type="submit" id="checkout-submit-btn" class="btn btn-primary btn-full">
+          Confirmar pedido
+        </button>
+      </form>
+    </div>
+
+    <div id="checkout-success-view" class="checkout-modal-body checkout-success" hidden>
+      <div class="success-badge">Pedido confirmado</div>
+      <h3>¡Compra registrada correctamente!</h3>
+      <p>Tu inventario fue validado y reservado en nuestro sistema.</p>
+      <div class="order-number-box">
+        <span>Número de pedido</span>
+        <strong id="checkout-order-number">-</strong>
+      </div>
+      <p class="checkout-success-total-line">
+        Total confirmado: <strong id="checkout-success-total">S/ 0.00</strong>
+      </p>
+      <div class="cart-actions">
+        <button type="button" id="checkout-whatsapp-btn" class="btn btn-whatsapp btn-full">
+          Enviar pedido por WhatsApp
+        </button>
+        <button type="button" id="checkout-done-btn" class="btn btn-outline btn-full">
+          Seguir comprando
+        </button>
+      </div>
+    </div>
+  </section>
 
   <!-- Scripts de la aplicación -->
   <script src="js/config.js"></script>
   <script src="js/sheets.js"></script>
+  <script src="js/inventory-api.js"></script>
   <script src="js/products.js"></script>
   <script src="js/cart.js"></script>
+  <script src="js/checkout.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

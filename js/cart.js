@@ -195,12 +195,18 @@ const CartModule = (() => {
     showToast("info", "Producto eliminado del carrito", item.nombre);
   }
 
-  function clear() {
+  function clear(options = {}) {
     if (items.length === 0) return;
     items = [];
     saveToStorage();
     render();
-    showToast("info", "Carrito vaciado", "Se eliminaron todos los productos.");
+    if (!options.silent) {
+      showToast("info", "Carrito vaciado", "Se eliminaron todos los productos.");
+    }
+  }
+
+  function getItems() {
+    return items.map((item) => ({ ...item }));
   }
 
   /**
@@ -308,7 +314,7 @@ const CartModule = (() => {
     const subtotalEl = document.getElementById("cart-subtotal");
     const totalEl = document.getElementById("cart-total");
     const clearBtn = document.getElementById("cart-clear-btn");
-    const whatsappBtn = document.getElementById("cart-whatsapp-btn");
+    const checkoutBtn = document.getElementById("cart-checkout-btn");
 
     if (!countEl || !itemsEl || !totalEl || !clearBtn) return;
 
@@ -327,8 +333,8 @@ const CartModule = (() => {
     totalEl.textContent = formattedTotal;
 
     clearBtn.disabled = items.length === 0;
-    if (whatsappBtn) {
-      whatsappBtn.disabled = items.length === 0;
+    if (checkoutBtn) {
+      checkoutBtn.disabled = items.length === 0;
     }
 
     itemsEl.innerHTML = "";
@@ -430,33 +436,44 @@ const CartModule = (() => {
     });
   }
 
+  function openDrawer() {
+    const toggleBtn = document.getElementById("cart-toggle-btn");
+    const drawer = document.getElementById("cart-drawer");
+    const backdrop = document.getElementById("cart-backdrop");
+    if (!drawer || !backdrop) return;
+    drawer.classList.add("is-open");
+    drawer.setAttribute("aria-hidden", "false");
+    toggleBtn?.setAttribute("aria-expanded", "true");
+    backdrop.hidden = false;
+  }
+
+  function closeDrawer() {
+    const toggleBtn = document.getElementById("cart-toggle-btn");
+    const drawer = document.getElementById("cart-drawer");
+    const backdrop = document.getElementById("cart-backdrop");
+    if (!drawer || !backdrop) return;
+    drawer.classList.remove("is-open");
+    drawer.setAttribute("aria-hidden", "true");
+    toggleBtn?.setAttribute("aria-expanded", "false");
+    backdrop.hidden = true;
+  }
+
   function initDrawerControls() {
     const toggleBtn = document.getElementById("cart-toggle-btn");
     const closeBtn = document.getElementById("cart-close-btn");
     const clearBtn = document.getElementById("cart-clear-btn");
-    const whatsappBtn = document.getElementById("cart-whatsapp-btn");
-    const drawer = document.getElementById("cart-drawer");
+    const checkoutBtn = document.getElementById("cart-checkout-btn");
     const backdrop = document.getElementById("cart-backdrop");
-
-    const openDrawer = () => {
-      drawer.classList.add("is-open");
-      drawer.setAttribute("aria-hidden", "false");
-      toggleBtn.setAttribute("aria-expanded", "true");
-      backdrop.hidden = false;
-    };
-
-    const closeDrawer = () => {
-      drawer.classList.remove("is-open");
-      drawer.setAttribute("aria-hidden", "true");
-      toggleBtn.setAttribute("aria-expanded", "false");
-      backdrop.hidden = true;
-    };
 
     toggleBtn?.addEventListener("click", openDrawer);
     closeBtn?.addEventListener("click", closeDrawer);
     backdrop?.addEventListener("click", closeDrawer);
-    clearBtn?.addEventListener("click", clear);
-    whatsappBtn?.addEventListener("click", checkoutWhatsApp);
+    clearBtn?.addEventListener("click", () => clear());
+    checkoutBtn?.addEventListener("click", () => {
+      if (typeof CheckoutModule !== "undefined") {
+        CheckoutModule.openModal();
+      }
+    });
 
     render();
   }
@@ -467,6 +484,9 @@ const CartModule = (() => {
     decreaseQuantity,
     removeItem,
     clear,
+    getItems,
+    openDrawer,
+    closeDrawer,
     syncWithCatalog,
     showToast,
     render,

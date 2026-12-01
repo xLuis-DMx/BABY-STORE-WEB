@@ -76,10 +76,25 @@
     );
 
     try {
-      const { headers, records, isEmpty } = await SheetsService.fetchProductsCSV(
-        BABY_STORE_CONFIG.SHEETS_CSV_URL,
-        options
-      );
+      let dataResult;
+      if (typeof InventoryApi !== "undefined" && InventoryApi.isConfigured()) {
+        try {
+          dataResult = await InventoryApi.fetchLiveProducts();
+        } catch (apiError) {
+          console.warn("BABY STORE: Fallback a CSV por error en Apps Script:", apiError);
+          dataResult = await SheetsService.fetchProductsCSV(
+            BABY_STORE_CONFIG.SHEETS_CSV_URL,
+            options
+          );
+        }
+      } else {
+        dataResult = await SheetsService.fetchProductsCSV(
+          BABY_STORE_CONFIG.SHEETS_CSV_URL,
+          options
+        );
+      }
+
+      const { headers, records, isEmpty } = dataResult;
 
       state.detectedHeaders = headers;
       const headerCheck = SheetsService.validateHeaders(
@@ -129,6 +144,9 @@
       }
 
       applyFiltersAndRender();
+      if (options.showUpdatedToast) {
+        CartModule.showToast("info", "Tu inventario se ha actualizado correctamente.");
+      }
     } catch (error) {
       state.allProducts = [];
       state.activeProducts = [];
@@ -149,8 +167,8 @@
    * Actualiza el catálogo consultando nuevamente Google Sheets sin caché.
    * @returns {Promise<void>}
    */
-  function refreshCatalog() {
-    return loadCatalog({ bustCache: true });
+  function refreshCatalog(options = {}) {
+    return loadCatalog({ bustCache: true, ...options });
   }
 
   /**
@@ -171,11 +189,17 @@
       });
 
       applyFiltersAndRender();
+      if (options.showUpdatedToast) {
+        CartModule.showToast("info", "Tu inventario se ha actualizado correctamente.");
+      }
     });
 
     dom.searchInput?.addEventListener("input", (event) => {
       state.searchQuery = event.target.value || "";
       applyFiltersAndRender();
+      if (options.showUpdatedToast) {
+        CartModule.showToast("info", "Tu inventario se ha actualizado correctamente.");
+      }
     });
 
     dom.refreshBtn?.addEventListener("click", () => {
@@ -191,6 +215,9 @@
       dom.yearSpan.textContent = String(new Date().getFullYear());
     }
     CartModule.initDrawerControls();
+    if (typeof CheckoutModule !== "undefined") {
+      CheckoutModule.init();
+    }
     bindEvents();
     loadCatalog();
   }

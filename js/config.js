@@ -5,6 +5,8 @@
 const BABY_STORE_CONFIG = Object.freeze({
   SHEETS_CSV_URL:
     "https://docs.google.com/spreadsheets/d/e/2PACX-1vQFXE4_aR6aR1p7BBDLz_OunTQ2P4G6nW6Z-EA6-8hFLTCH6QheSMDgeQLz-uTF3lO-eCJ2ELdMu62j/pub?output=csv",
+  // Pega aquí la URL de tu Web App desplegada en Google Apps Script (/exec)
+  APPS_SCRIPT_URL: "",
   EXPECTED_HEADERS: [
     "ID",
     "Nombre",
