@@ -311,16 +311,16 @@ const CartModule = (() => {
   }
 
   function checkoutWhatsApp() {
-    if (items.length === 0) return;
+    if (!Array.isArray(items) || items.length === 0) {
+      showToast("warning", "Tu carrito está vacío", "Agrega productos antes de enviar tu pedido.");
+      return;
+    }
 
     const waUrl = buildWhatsAppUrl();
     const orderItems = items.map((item) => ({
       id: item.id,
       quantity: item.quantity,
     }));
-
-    // Abrir WhatsApp directamente sin formularios ni pasos intermedios
-    window.open(waUrl, "_blank", "noopener,noreferrer");
 
     // Registrar pedido como PENDIENTE en segundo plano si la API está disponible (sin descontar stock)
     if (typeof InventoryApi !== "undefined" && InventoryApi.isConfigured()) {
@@ -342,7 +342,13 @@ const CartModule = (() => {
 
     clear({ silent: true });
     closeDrawer();
-    showToast("success", "¡Pedido enviado por WhatsApp!", "Tu pedido quedó listo para revisión.");
+    showToast("success", "¡Pedido enviado por WhatsApp!", "Abriendo WhatsApp con tu resumen...");
+
+    // Abrir WhatsApp directamente; si el navegador bloquea ventanas emergentes, redirigir en la misma pestaña
+    const popup = window.open(waUrl, "_blank", "noopener,noreferrer");
+    if (!popup) {
+      window.location.href = waUrl;
+    }
   }
 
   function render() {
@@ -521,6 +527,8 @@ const CartModule = (() => {
     getItems,
     openDrawer,
     closeDrawer,
+    buildWhatsAppUrl,
+    checkoutWhatsApp,
     syncWithCatalog,
     showToast,
     render,
