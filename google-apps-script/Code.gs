@@ -298,7 +298,8 @@ function createPendingOrder_(payload) {
       continue;
     }
 
-    const unitPrice = parseStrictPrice_(sheetProduct.Precio);
+    const pricing = resolveSheetProductPricing_(sheetProduct);
+    const unitPrice = pricing.finalPrice;
     if (unitPrice === null) {
       invalidPriceList.push({
         id: reqItem.id,
@@ -316,6 +317,9 @@ function createPendingOrder_(payload) {
       talla: String(sheetProduct.Talla || "").trim(),
       quantity: reqItem.quantity,
       unitPrice: unitPrice,
+      originalPrice: pricing.originalPrice,
+      discountActive: pricing.discountActive,
+      discountPercent: pricing.discountPercent,
       subtotal: lineSubtotal,
     });
   }
@@ -876,11 +880,117 @@ function getOrCreateOrdersSheet_(ss) {
   return sheet;
 }
 
+function normalizeSheetHeaderKey_(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function getOptionalSheetField_(obj, candidateNames) {
+  if (!obj || typeof obj !== "object") return "";
+  for (let i = 0; i < candidateNames.length; i += 1) {
+    const exact = candidateNames[i];
+    if (obj[exact] !== undefined && obj[exact] !== null && String(obj[exact]).trim() !== "") {
+      return obj[exact];
+    }
+  }
+  const normalizedMap = {};
+  Object.keys(obj).forEach((key) => {
+    normalizedMap[normalizeSheetHeaderKey_(key)] = obj[key];
+  });
+  for (let i = 0; i < candidateNames.length; i += 1) {
+    const norm = normalizeSheetHeaderKey_(candidateNames[i]);
+    if (
+      normalizedMap[norm] !== undefined &&
+      normalizedMap[norm] !== null &&
+      String(normalizedMap[norm]).trim() !== ""
+    ) {
+      return normalizedMap[norm];
+    }
+  }
+  return "";
+}
+
+function isDiscountActiveValue_(value) {
+  const normalized = String(value !== undefined && value !== null ? value : "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+  return normalized === "si" || normalized === "true" || normalized === "1" || normalized === "activo";
+}
+
+function parseDiscountPercentage_(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value) || value < 0) return null;
+    if (value > 0 && value < 1) {
+      return Math.round(value * 10000) / 100;
+    }
+    return Math.min(100, Math.round(value * 100) / 100);
+  }
+  const raw = String(value).trim();
+  if (!raw) return null;
+  const hasPercentSign = raw.indexOf("%") !== -1;
+  const cleaned = raw.replace(/%/g, "").replace(/\s+/g, "").replace(",", ".");
+  const parsed = Number(cleaned);
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+  if (!hasPercentSign && parsed > 0 && parsed < 1) {
+    return Math.round(parsed * 10000) / 100;
+  }
+  return Math.min(100, Math.round(parsed * 100) / 100);
+}
+
+function resolveSheetProductPricing_(obj, displayObj) {
+  const effDisplayObj = displayObj || (obj && obj._display) || null;
+  const originalPrice = parseStrictPrice_(obj.Precio);
+  const rawOfferPrice = getOptionalSheetField_(obj, ["Precio/oferta", "Precio oferta", "PrecioOferta"]);
+  const offerPrice = parseStrictPrice_(rawOfferPrice);
+  const rawDiscountActive = getOptionalSheetField_(obj, ["Descuento activo", "DescuentoActivo"]);
+  const discountActive = isDiscountActiveValue_(rawDiscountActive);
+  const rawPercentDisplay = effDisplayObj ? getOptionalSheetField_(effDisplayObj, ["Porcentaje"]) : "";
+  const rawPercentValue = getOptionalSheetField_(obj, ["Porcentaje"]);
+  let discountPercent = parseDiscountPercentage_(
+    rawPercentDisplay !== "" ? rawPercentDisplay : rawPercentValue
+  );
+
+  let finalPrice = originalPrice;
+  if (discountActive && originalPrice !== null) {
+    if (offerPrice !== null && offerPrice >= 0) {
+      finalPrice = roundMoney_(offerPrice);
+    } else if (discountPercent !== null && discountPercent > 0 && discountPercent <= 100) {
+      finalPrice = roundMoney_(originalPrice * (1 - discountPercent / 100));
+    }
+
+    if (
+      (discountPercent === null || discountPercent <= 0) &&
+      finalPrice !== null &&
+      originalPrice > 0 &&
+      finalPrice < originalPrice
+    ) {
+      discountPercent = Math.round(((originalPrice - finalPrice) / originalPrice) * 100);
+    }
+  }
+
+  return {
+    originalPrice: originalPrice,
+    offerPrice: offerPrice,
+    discountActive: discountActive,
+    rawDiscountActive: String(rawDiscountActive || "").trim(),
+    discountPercent: discountPercent,
+    finalPrice: finalPrice,
+  };
+}
+
 function readProductsFromSheet_(sheet) {
-  const data = sheet.getDataRange().getValues();
+  const dataRange = sheet.getDataRange();
+  const data = dataRange.getValues();
   if (!data || data.length === 0) {
     return { headers: [], products: [], rowsById: {} };
   }
+  const displayData = dataRange.getDisplayValues();
 
   const headers = data[0].map((h) => String(h).trim());
   const missingHeaders = CONFIG.REQUIRED_PRODUCT_HEADERS.filter(
@@ -897,12 +1007,18 @@ function readProductsFromSheet_(sheet) {
 
   for (let r = 1; r < data.length; r += 1) {
     const row = data[r];
+    const displayRow = displayData[r] || [];
     if (row.every((cell) => String(cell).trim() === "")) continue;
 
     const obj = { _rowNumber: r + 1 };
+    const displayObj = {};
     headers.forEach((header, idx) => {
-      if (header) obj[header] = row[idx];
+      if (header) {
+        obj[header] = row[idx];
+        displayObj[header] = displayRow[idx];
+      }
     });
+    obj._display = displayObj;
 
     const idStr = String(obj.ID !== undefined ? obj.ID : "").trim();
     if (idStr) {
@@ -911,18 +1027,24 @@ function readProductsFromSheet_(sheet) {
 
     const rawStock = String(obj.Stock !== undefined ? obj.Stock : "").trim();
     const parsedStock = rawStock === "" ? null : Number(rawStock);
+    const pricing = resolveSheetProductPricing_(obj, displayObj);
 
     products.push({
       ID: idStr,
       Nombre: String(obj.Nombre !== undefined ? obj.Nombre : "").trim(),
       Categoria: String(obj.Categoria !== undefined ? obj.Categoria : "").trim(),
       Descripcion: String(obj.Descripcion !== undefined ? obj.Descripcion : "").trim(),
-      Precio: parseStrictPrice_(obj.Precio),
+      Precio: pricing.originalPrice,
       Talla: String(obj.Talla !== undefined ? obj.Talla : "").trim(),
       Color: String(obj.Color !== undefined ? obj.Color : "").trim(),
       Imagen: String(obj.Imagen !== undefined ? obj.Imagen : "").trim(),
       Stock: Number.isFinite(parsedStock) ? parsedStock : null,
       Estado: String(obj.Estado !== undefined ? obj.Estado : "").trim(),
+      Producto: String(getOptionalSheetField_(obj, ["Producto"]) || "").trim(),
+      "Precio/oferta": pricing.offerPrice,
+      "Descuento activo": pricing.discountActive ? "SI" : pricing.rawDiscountActive,
+      Porcentaje: pricing.discountPercent !== null ? pricing.discountPercent : "",
+      PrecioFinal: pricing.finalPrice,
     });
   }
 

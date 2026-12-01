@@ -15,6 +15,10 @@ const ProductsModule = (() => {
     imagen: "Imagen",
     stock: "Stock",
     estado: "Estado",
+    producto: "Producto",
+    precioOferta: "Precio/oferta",
+    descuentoActivo: "Descuento activo",
+    porcentaje: "Porcentaje",
   };
 
   /**
@@ -129,6 +133,83 @@ const ProductsModule = (() => {
     return Number.isFinite(parsed) ? parsed : null;
   }
 
+  function isDiscountActive(rawValue) {
+    const normalized = normalizeText(rawValue);
+    return (
+      normalized === "si" ||
+      normalized === "true" ||
+      normalized === "1" ||
+      normalized === "activo"
+    );
+  }
+
+  function parseDiscountPercentage(rawPercent) {
+    if (rawPercent === undefined || rawPercent === null) return null;
+    if (typeof rawPercent === "number") {
+      if (!Number.isFinite(rawPercent) || rawPercent < 0) return null;
+      if (rawPercent > 0 && rawPercent < 1) {
+        return Math.round(rawPercent * 10000) / 100;
+      }
+      return Math.min(100, Math.round(rawPercent * 100) / 100);
+    }
+
+    const raw = String(rawPercent).trim();
+    if (!raw) return null;
+    const hasPercentSign = raw.includes("%");
+    const cleaned = raw.replace(/%/g, "").replace(/\s+/g, "").replace(",", ".");
+    const parsed = Number(cleaned);
+    if (!Number.isFinite(parsed) || parsed < 0) return null;
+    if (!hasPercentSign && parsed > 0 && parsed < 1) {
+      return Math.round(parsed * 10000) / 100;
+    }
+    return Math.min(100, Math.round(parsed * 100) / 100);
+  }
+
+  function resolveDiscountPricing(
+    originalPrice,
+    rawOfferPrice,
+    rawDiscountActive,
+    rawPercent
+  ) {
+    const active = isDiscountActive(rawDiscountActive);
+    let porcentaje = parseDiscountPercentage(rawPercent);
+    const hasRawOffer =
+      rawOfferPrice !== undefined &&
+      rawOfferPrice !== null &&
+      String(rawOfferPrice).trim() !== "";
+    const parsedOffer = hasRawOffer ? parseNumericPrice(rawOfferPrice) : null;
+
+    if (!active || !Number.isFinite(originalPrice) || originalPrice <= 0) {
+      return {
+        hasDiscount: false,
+        precioOriginal: originalPrice,
+        precioFinal: originalPrice,
+        descuentoPorcentaje: 0,
+      };
+    }
+
+    let finalPrice = originalPrice;
+    if (hasRawOffer && Number.isFinite(parsedOffer) && parsedOffer >= 0) {
+      finalPrice = Math.round(parsedOffer * 100) / 100;
+    } else if (porcentaje !== null && porcentaje > 0 && porcentaje <= 100) {
+      finalPrice = Math.round(originalPrice * (1 - porcentaje / 100) * 100) / 100;
+    }
+
+    if ((porcentaje === null || porcentaje <= 0) && finalPrice < originalPrice) {
+      porcentaje = Math.round(((originalPrice - finalPrice) / originalPrice) * 100);
+    }
+
+    const hasDiscount =
+      (porcentaje !== null && porcentaje > 0) || finalPrice < originalPrice;
+
+    return {
+      hasDiscount,
+      precioOriginal: originalPrice,
+      precioFinal: finalPrice,
+      descuentoPorcentaje: hasDiscount && porcentaje ? porcentaje : 0,
+    };
+  }
+
   /**
    * Convierte un registro crudo de Google Sheets en un objeto producto.
    * Estado = "Disponible" -> visible en catálogo.
@@ -145,6 +226,13 @@ const ProductsModule = (() => {
     };
 
     const rawPrice = getField("precio");
+    const originalPrice = parseNumericPrice(rawPrice);
+    const pricing = resolveDiscountPricing(
+      originalPrice,
+      getField("precioOferta"),
+      getField("descuentoActivo"),
+      getField("porcentaje")
+    );
     const stockNumber = parseStock(getField("stock"));
     const estadoTexto = getField("estado");
 
@@ -154,7 +242,12 @@ const ProductsModule = (() => {
       categoria: getField("categoria") || "Sin categoría",
       descripcion: getField("descripcion"),
       precioTexto: rawPrice,
-      precioNumerico: parseNumericPrice(rawPrice),
+      precioOriginal: pricing.precioOriginal,
+      precioNumerico: pricing.precioFinal,
+      precioOferta: pricing.hasDiscount ? pricing.precioFinal : null,
+      hasDiscount: pricing.hasDiscount,
+      descuentoActivo: pricing.hasDiscount,
+      descuentoPorcentaje: pricing.descuentoPorcentaje,
       talla: getField("talla"),
       color: getField("color"),
       imagen: getField("imagen"),
@@ -307,6 +400,12 @@ const ProductsModule = (() => {
       });
 
       media.append(img, categoryTag, favBtn);
+      if (product.hasDiscount && product.descuentoPorcentaje > 0) {
+        const offerTag = document.createElement("span");
+        offerTag.className = "product-offer-tag";
+        offerTag.textContent = `OFERTA -${Math.round(product.descuentoPorcentaje)}%`;
+        media.appendChild(offerTag);
+      }
 
       // Cuerpo
       const body = document.createElement("div");
@@ -365,9 +464,27 @@ const ProductsModule = (() => {
       const footer = document.createElement("div");
       footer.className = "product-footer";
 
-      const price = document.createElement("span");
-      price.className = "product-price";
-      price.textContent = formatPrice(product);
+      let priceDisplay;
+      if (product.hasDiscount && product.precioOriginal > 0) {
+        const priceGroup = document.createElement("div");
+        priceGroup.className = "product-price-group";
+
+        const originalPriceEl = document.createElement("span");
+        originalPriceEl.className = "product-price-original";
+        originalPriceEl.textContent = formatCurrency(product.precioOriginal);
+
+        const offerPriceEl = document.createElement("span");
+        offerPriceEl.className = "product-price product-price-offer";
+        offerPriceEl.textContent = formatPrice(product);
+
+        priceGroup.append(originalPriceEl, offerPriceEl);
+        priceDisplay = priceGroup;
+      } else {
+        const price = document.createElement("span");
+        price.className = "product-price";
+        price.textContent = formatPrice(product);
+        priceDisplay = price;
+      }
 
       const addBtn = document.createElement("button");
       addBtn.type = "button";
@@ -376,7 +493,7 @@ const ProductsModule = (() => {
       addBtn.disabled = product.isOutOfStock;
       addBtn.addEventListener("click", () => onAddToCart(product));
 
-      footer.append(price, addBtn);
+      footer.append(priceDisplay, addBtn);
       body.appendChild(footer);
       card.append(media, body);
       fragment.appendChild(card);

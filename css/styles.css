@@ -687,6 +687,21 @@ input {
   box-shadow: var(--shadow-sm);
 }
 
+.product-offer-tag {
+  position: absolute;
+  bottom: 0.65rem;
+  left: 0.65rem;
+  padding: 0.26rem 0.68rem;
+  border-radius: 999px;
+  background-color: #dc2626;
+  color: #ffffff;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  box-shadow: 0 4px 10px rgba(220, 38, 38, 0.35);
+}
+
 .favorite-btn {
   position: absolute;
   top: 0.65rem;
@@ -811,6 +826,46 @@ input {
   font-size: 1.18rem;
   font-weight: 800;
   color: var(--primary);
+}
+
+.product-price-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+  gap: 0.12rem;
+}
+
+.product-price-original {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.product-price-offer {
+  color: #dc2626;
+}
+
+.cart-item-original-price {
+  text-decoration: line-through;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.cart-item-offer-price {
+  color: #dc2626;
+  font-weight: 800;
+}
+
+.cart-item-discount {
+  display: inline-block;
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  background-color: #fee2e2;
+  color: #dc2626;
+  font-size: 0.72rem;
+  font-weight: 800;
 }
 
 /* Footer */

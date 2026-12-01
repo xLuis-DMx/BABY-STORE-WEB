@@ -120,6 +120,9 @@ const CartModule = (() => {
         id: product.id,
         nombre: product.nombre,
         precioNumerico: product.precioNumerico || 0,
+        precioOriginal: product.precioOriginal || product.precioNumerico || 0,
+        hasDiscount: Boolean(product.hasDiscount),
+        descuentoPorcentaje: product.descuentoPorcentaje || 0,
         imagen: product.imagen || BABY_STORE_CONFIG.PLACEHOLDER_IMAGE,
         talla: product.talla || "",
         stock: validStock,
@@ -255,6 +258,10 @@ const CartModule = (() => {
         id: currentProduct.id,
         nombre: currentProduct.nombre,
         precioNumerico: currentProduct.precioNumerico || 0,
+        precioOriginal:
+          currentProduct.precioOriginal || currentProduct.precioNumerico || 0,
+        hasDiscount: Boolean(currentProduct.hasDiscount),
+        descuentoPorcentaje: currentProduct.descuentoPorcentaje || 0,
         imagen: currentProduct.imagen || BABY_STORE_CONFIG.PLACEHOLDER_IMAGE,
         talla: currentProduct.talla || "",
         stock: validStock,
@@ -292,6 +299,16 @@ const CartModule = (() => {
         const itemSubtotal = ProductsModule.formatCurrency(
           item.precioNumerico * item.quantity
         );
+        if (item.hasDiscount && item.precioOriginal > item.precioNumerico) {
+          const originalFormatted = ProductsModule.formatCurrency(
+            item.precioOriginal
+          );
+          const pctLabel =
+            item.descuentoPorcentaje > 0
+              ? ` (-${Math.round(item.descuentoPorcentaje)}%)`
+              : "";
+          return `- ${item.quantity} × ${item.nombre}${tallaInfo} — Antes: ${originalFormatted}${pctLabel} | Oferta: ${unitPrice} | Subtotal: ${itemSubtotal}`;
+        }
         return `- ${item.quantity} × ${item.nombre}${tallaInfo} — Precio: ${unitPrice} | Subtotal: ${itemSubtotal}`;
       }),
       "",
@@ -426,7 +443,27 @@ const CartModule = (() => {
 
       const meta = document.createElement("p");
       meta.className = "cart-item-meta";
-      meta.textContent = `Precio unitario: ${unitPriceFormatted}${item.talla ? ` · Talla ${item.talla}` : ""}`;
+      if (item.hasDiscount && item.precioOriginal > item.precioNumerico) {
+        meta.append("Precio: ");
+        const origSpan = document.createElement("span");
+        origSpan.className = "cart-item-original-price";
+        origSpan.textContent = ProductsModule.formatCurrency(item.precioOriginal);
+        const offerSpan = document.createElement("span");
+        offerSpan.className = "cart-item-offer-price";
+        offerSpan.textContent = ` ${unitPriceFormatted}`;
+        meta.append(origSpan, offerSpan);
+        if (item.descuentoPorcentaje > 0) {
+          const badgeSpan = document.createElement("span");
+          badgeSpan.className = "cart-item-discount";
+          badgeSpan.textContent = `-${Math.round(item.descuentoPorcentaje)}%`;
+          meta.append(" ", badgeSpan);
+        }
+        if (item.talla) {
+          meta.append(` · Talla ${item.talla}`);
+        }
+      } else {
+        meta.textContent = `Precio unitario: ${unitPriceFormatted}${item.talla ? ` · Talla ${item.talla}` : ""}`;
+      }
 
       const controlsRow = document.createElement("div");
       controlsRow.className = "cart-item-controls-row";
