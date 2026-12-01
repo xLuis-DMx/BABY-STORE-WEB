@@ -567,7 +567,7 @@ input {
 
 .products-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1.5rem;
 }
 
@@ -1265,6 +1265,13 @@ input {
 }
 
 /* Adaptabilidad (Tablets y Celulares) */
+@media (max-width: 1024px) {
+  .products-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.15rem;
+  }
+}
+
 @media (max-width: 900px) {
   .hero-grid {
     grid-template-columns: 1fr;
@@ -1277,6 +1284,10 @@ input {
 }
 
 @media (max-width: 600px) {
+  .container {
+    width: calc(100% - 20px);
+  }
+
   .header-inner {
     gap: 0.75rem;
   }
@@ -1308,5 +1319,76 @@ input {
 
   .hero-grid {
     padding: 1.4rem;
+  }
+
+  .products-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .product-card {
+    border-radius: 12px;
+  }
+
+  .product-category-tag {
+    top: 0.45rem;
+    left: 0.45rem;
+    padding: 0.18rem 0.55rem;
+    font-size: 0.7rem;
+  }
+
+  .product-body {
+    padding: 0.7rem;
+    gap: 0.4rem;
+  }
+
+  .product-title {
+    font-size: 0.94rem;
+    line-height: 1.25;
+  }
+
+  .product-description {
+    font-size: 0.78rem;
+    line-height: 1.35;
+  }
+
+  .product-meta {
+    gap: 0.3rem;
+  }
+
+  .meta-pill {
+    font-size: 0.7rem;
+    padding: 0.15rem 0.45rem;
+  }
+
+  .product-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.45rem;
+    padding-top: 0.6rem;
+  }
+
+  .product-price {
+    font-size: 1rem;
+  }
+
+  .product-footer .btn-sm {
+    width: 100%;
+    padding: 0.45rem 0.6rem;
+    font-size: 0.8rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .products-grid {
+    gap: 8px;
+  }
+
+  .product-body {
+    padding: 0.55rem;
+  }
+
+  .product-title {
+    font-size: 0.88rem;
   }
 }
