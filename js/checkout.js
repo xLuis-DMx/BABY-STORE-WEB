@@ -81,7 +81,9 @@ const CheckoutModule = (() => {
     const { modal, backdrop, formView, successView } = getElements();
     if (!modal || !backdrop) return;
 
-    currentIdempotencyKey = generateIdempotencyKey();
+    if (!currentIdempotencyKey) {
+      currentIdempotencyKey = generateIdempotencyKey();
+    }
     setError("");
     if (formView) formView.hidden = false;
     if (successView) successView.hidden = true;
@@ -124,8 +126,10 @@ const CheckoutModule = (() => {
     lines.push("", "*Productos:*");
     confirmedItems.forEach((item) => {
       const tallaInfo = item.talla ? ` (Talla: ${item.talla})` : "";
+      const unitInfo = `P.U.: ${ProductsModule.formatCurrency(item.unitPrice)}`;
+      const subInfo = `Subtotal: ${ProductsModule.formatCurrency(item.subtotal)}`;
       lines.push(
-        `- ${item.quantity} × ${item.nombre}${tallaInfo} — ${ProductsModule.formatCurrency(item.subtotal)}`
+        `- ${item.quantity} × ${item.nombre}${tallaInfo} (${unitInfo}) — ${subInfo}`
       );
     });
 
@@ -133,6 +137,30 @@ const CheckoutModule = (() => {
 
     const text = encodeURIComponent(lines.join("\n"));
     return `https://wa.me/${BABY_STORE_CONFIG.WHATSAPP_NUMBER}?text=${text}`;
+  }
+
+  /**
+   * Valida que la respuesta del servidor contenga todos los datos obligatorios
+   * de una compra confirmada.
+   * @param {Object} result
+   * @returns {boolean}
+   */
+  function isValidConfirmedResponse(result) {
+    if (!result || result.ok !== true) return false;
+    if (typeof result.orderId !== "string" || result.orderId.trim() === "") return false;
+    if (typeof result.total !== "number" || !Number.isFinite(result.total) || result.total < 0) {
+      return false;
+    }
+    if (!Array.isArray(result.items) || result.items.length === 0) return false;
+
+    return result.items.every((item) => {
+      if (!item || typeof item !== "object") return false;
+      const hasName = typeof item.nombre === "string" && item.nombre.trim() !== "";
+      const hasQty = typeof item.quantity === "number" && Number.isInteger(item.quantity) && item.quantity > 0;
+      const hasUnit = typeof item.unitPrice === "number" && Number.isFinite(item.unitPrice) && item.unitPrice >= 0;
+      const hasSub = typeof item.subtotal === "number" && Number.isFinite(item.subtotal) && item.subtotal >= 0;
+      return hasName && hasQty && hasUnit && hasSub;
+    });
   }
 
   async function handleSubmit(event) {
@@ -227,20 +255,20 @@ const CheckoutModule = (() => {
         return;
       }
 
-      // Compra confirmada por el servidor
-      const orderId = result.orderId || "PEDIDO-CONFIRMADO";
-      const confirmedTotal =
-        typeof result.total === "number"
-          ? result.total
-          : items.reduce((acc, i) => acc + (i.precioNumerico || 0) * i.quantity, 0);
-      const confirmedItems = Array.isArray(result.items)
-        ? result.items
-        : items.map((i) => ({
-            nombre: i.nombre,
-            talla: i.talla,
-            quantity: i.quantity,
-            subtotal: (i.precioNumerico || 0) * i.quantity,
-          }));
+      if (!isValidConfirmedResponse(result)) {
+        CartModule.showToast(
+          "error",
+          "No se pudo procesar tu compra. Inténtalo nuevamente.",
+          "La respuesta del servidor es incompleta o inválida."
+        );
+        setError("El servidor no devolvió una confirmación completa del pedido. Tu carrito no se ha modificado.");
+        return;
+      }
+
+      // Compra confirmada exclusivamente con datos devueltos por el servidor
+      const orderId = result.orderId.trim();
+      const confirmedTotal = result.total;
+      const confirmedItems = result.items;
 
       CartModule.showToast(
         "success",
@@ -265,6 +293,8 @@ const CheckoutModule = (() => {
         };
       }
 
+      // Limpiar clave solo cuando el pedido quedó confirmado; en reintentos se conserva
+      currentIdempotencyKey = "";
       form.reset();
       if (formView) formView.hidden = true;
       if (successView) successView.hidden = false;
