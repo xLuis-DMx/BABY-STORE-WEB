@@ -58,14 +58,46 @@ const ProductsModule = (() => {
   }
 
   /**
-   * Extrae el valor numérico de un precio en texto.
-   * @param {string} rawPrice
+   * Extrae el valor numérico de un precio en texto o número,
+   * interpretando correctamente coma decimal (35,50) y punto decimal (35.50).
+   * @param {string|number} rawPrice
    * @returns {number}
    */
   function parseNumericPrice(rawPrice) {
-    if (!rawPrice) return 0;
-    const cleaned = String(rawPrice).replace(/[^\d.,-]/g, "").replace(/,/g, "");
-    const parsed = Number(cleaned);
+    if (typeof rawPrice === "number") {
+      return Number.isFinite(rawPrice) ? rawPrice : 0;
+    }
+    if (rawPrice === undefined || rawPrice === null) return 0;
+
+    const cleaned = String(rawPrice).replace(/[^\d.,-]/g, "").trim();
+    if (!cleaned) return 0;
+
+    const lastComma = cleaned.lastIndexOf(",");
+    const lastDot = cleaned.lastIndexOf(".");
+    let normalized = cleaned;
+
+    if (lastComma !== -1 && lastDot !== -1) {
+      // El último separador indica el decimal
+      if (lastComma > lastDot) {
+        normalized = cleaned.replace(/\./g, "").replace(",", ".");
+      } else {
+        normalized = cleaned.replace(/,/g, "");
+      }
+    } else if (lastComma !== -1) {
+      const parts = cleaned.split(",");
+      if (parts.length === 2 && parts[1].length !== 3) {
+        normalized = `${parts[0]}.${parts[1]}`;
+      } else {
+        normalized = cleaned.replace(/,/g, "");
+      }
+    } else if (lastDot !== -1) {
+      const parts = cleaned.split(".");
+      if (parts.length > 2) {
+        normalized = cleaned.replace(/\./g, "");
+      }
+    }
+
+    const parsed = Number(normalized);
     return Number.isFinite(parsed) ? parsed : 0;
   }
 
