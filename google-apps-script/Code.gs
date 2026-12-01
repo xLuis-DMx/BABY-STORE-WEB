@@ -29,6 +29,7 @@ const CONFIG = {
     "Subtotal",
     "Total Compra",
     "Estado Pedido",
+    "Detalle JSON",
   ],
 };
 
@@ -287,6 +288,15 @@ function processOrder_(payload) {
     }
 
     // 7. Registrar pedido en la hoja "Pedidos" alineado por encabezados reales
+    const structuredItems = verifiedLines.map((l) => ({
+      id: l.id,
+      nombre: l.nombre,
+      talla: l.talla,
+      quantity: l.quantity,
+      unitPrice: l.unitPrice,
+      subtotal: l.subtotal,
+    }));
+
     const orderDataByHeader = {
       "ID Pedido": orderId,
       "Fecha y Hora": nowFormatted,
@@ -306,6 +316,7 @@ function processOrder_(payload) {
       "Subtotal": verifiedLines.map((l) => l.subtotal.toFixed(2)).join(" | "),
       "Total Compra": serverTotal.toFixed(2),
       "Estado Pedido": "Confirmado",
+      "Detalle JSON": JSON.stringify(structuredItems),
     };
 
     const ordersLastCol = ordersSheet.getLastColumn();
@@ -324,12 +335,18 @@ function processOrder_(payload) {
     orderAppended = true;
     SpreadsheetApp.flush();
 
+    // Confirmar que el pedido quedó efectivamente registrado antes de responder éxito
+    const persistedOrder = findOrderByIdempotencyKey_(ordersSheet, idempotencyKey);
+    if (!persistedOrder) {
+      throw new Error("No se pudo verificar el registro del pedido en la hoja Pedidos.");
+    }
+
     return {
       ok: true,
       duplicate: false,
-      orderId: orderId,
-      fechaHora: nowFormatted,
-      total: serverTotal,
+      orderId: persistedOrder.orderId,
+      fechaHora: persistedOrder.fechaHora || nowFormatted,
+      total: persistedOrder.total,
       items: verifiedLines.map((l) => ({
         id: l.id,
         nombre: l.nombre,
@@ -344,16 +361,40 @@ function processOrder_(payload) {
   } catch (writeError) {
     console.error("Error durante processOrder_:", writeError);
 
-    // Si el pedido YA fue agregado a "Pedidos", NO revertir el stock ni confirmar como exitoso sin flush
-    if (orderAppended) {
-      console.error(
-        "El pedido " + orderId + " fue agregado a Pedidos, pero falló la sincronización final:",
-        writeError
-      );
+    // Antes de informar error o revertir stock, comprobar si la clave ya quedó registrada en Pedidos
+    let registeredOrder = null;
+    try {
+      registeredOrder = findOrderByIdempotencyKey_(ordersSheet, idempotencyKey);
+    } catch (lookupError) {
+      console.error("Error al verificar idempotencia tras fallo:", lookupError);
+    }
+
+    if (orderAppended || registeredOrder) {
+      try {
+        SpreadsheetApp.flush();
+        registeredOrder = registeredOrder || findOrderByIdempotencyKey_(ordersSheet, idempotencyKey);
+        if (registeredOrder) {
+          return {
+            ok: true,
+            duplicate: false,
+            orderId: registeredOrder.orderId,
+            fechaHora: registeredOrder.fechaHora || nowFormatted,
+            total: registeredOrder.total,
+            items: registeredOrder.items,
+            message: "¡Compra registrada correctamente!",
+          };
+        }
+      } catch (retryFlushError) {
+        console.error(
+          "El pedido " + orderId + " quedó registrado en Pedidos, pero falló SpreadsheetApp.flush():",
+          retryFlushError
+        );
+      }
+
       throw new Error(
         "El pedido " +
-          orderId +
-          " se registró en Pedidos, pero ocurrió un error al sincronizar Google Sheets. Verifica la hoja antes de reintentar."
+          ((registeredOrder && registeredOrder.orderId) || orderId) +
+          " ya fue registrado en Pedidos, pero no se pudo completar la sincronización de Google Sheets. No se revirtió el stock; verifica la hoja antes de reintentar."
       );
     }
 
@@ -433,8 +474,8 @@ function getProductsSheet_(ss) {
 }
 
 /**
- * Obtiene o crea la hoja "Pedidos" y asegura la columna "IDs Productos"
- * sin borrar los datos existentes.
+ * Obtiene o crea la hoja "Pedidos" y verifica todos los encabezados de CONFIG.ORDERS_HEADERS.
+ * Si faltan encabezados, agrega únicamente las columnas faltantes al final sin alterar datos existentes.
  */
 function getOrCreateOrdersSheet_(ss) {
   let sheet = ss.getSheetByName(CONFIG.ORDERS_SHEET_NAME);
@@ -449,18 +490,27 @@ function getOrCreateOrdersSheet_(ss) {
     return sheet;
   }
 
-  // Si la hoja ya existía sin "IDs Productos", agregar la columna al final sin borrar datos
   const lastCol = sheet.getLastColumn();
-  const currentHeaders = sheet
-    .getRange(1, 1, 1, lastCol)
-    .getValues()[0]
-    .map((h) => String(h).trim());
+  const currentHeaders =
+    lastCol > 0
+      ? sheet
+          .getRange(1, 1, 1, lastCol)
+          .getValues()[0]
+          .map((h) => String(h).trim())
+      : [];
 
-  if (currentHeaders.indexOf("IDs Productos") === -1) {
-    const newColIndex = lastCol + 1;
-    const cell = sheet.getRange(1, newColIndex);
-    cell.setValue("IDs Productos");
-    cell.setFontWeight("bold");
+  const missingHeaders = CONFIG.ORDERS_HEADERS.filter(
+    (expected) => currentHeaders.indexOf(expected) === -1
+  );
+
+  if (missingHeaders.length > 0) {
+    let nextCol = lastCol + 1;
+    for (let i = 0; i < missingHeaders.length; i += 1) {
+      const cell = sheet.getRange(1, nextCol);
+      cell.setValue(missingHeaders[i]);
+      cell.setFontWeight("bold");
+      nextCol += 1;
+    }
   }
 
   return sheet;
@@ -547,28 +597,55 @@ function findOrderByIdempotencyKey_(ordersSheet, key) {
   for (let i = 0; i < values.length; i += 1) {
     const row = values[i];
     if (String(row[keyIdx]).trim() === key) {
-      const idsRaw =
-        colIndex["IDs Productos"] !== undefined
-          ? splitPipeField_(row[colIndex["IDs Productos"]])
-          : [];
-      const productsRaw = splitPipeField_(row[colIndex["Productos"]]);
-      const quantitiesRaw = splitPipeField_(row[colIndex["Cantidades"]]);
-      const unitPricesRaw = splitPipeField_(row[colIndex["Precio Unitario"]]);
-      const subtotalsRaw = splitPipeField_(row[colIndex["Subtotal"]]);
+      let items = null;
 
-      const items = productsRaw.map((label, idx) => {
-        const match = label.match(/^(.*)\s+\(([^)]+)\)$/);
-        const parsedUnitPrice = parseStrictPrice_(unitPricesRaw[idx]);
-        const parsedSubtotal = parseStrictPrice_(subtotalsRaw[idx]);
-        return {
-          id: idsRaw[idx] || "",
-          nombre: match ? match[1].trim() : label,
-          talla: match ? match[2].trim() : "",
-          quantity: Number(quantitiesRaw[idx]) || 1,
-          unitPrice: parsedUnitPrice !== null ? parsedUnitPrice : 0,
-          subtotal: parsedSubtotal !== null ? parsedSubtotal : 0,
-        };
-      });
+      // 1. Priorizar reconstrucción desde el almacenamiento estructurado "Detalle JSON"
+      if (colIndex["Detalle JSON"] !== undefined) {
+        const rawJson = String(row[colIndex["Detalle JSON"]] || "").trim();
+        if (rawJson) {
+          try {
+            const parsedItems = JSON.parse(rawJson);
+            if (Array.isArray(parsedItems)) {
+              items = parsedItems.map((entry) => ({
+                id: String(entry && entry.id !== undefined ? entry.id : "").trim(),
+                nombre: String(entry && entry.nombre !== undefined ? entry.nombre : "").trim(),
+                talla: String(entry && entry.talla !== undefined ? entry.talla : "").trim(),
+                quantity: Number(entry && entry.quantity) || 1,
+                unitPrice: parseStrictPrice_(entry && entry.unitPrice) || 0,
+                subtotal: parseStrictPrice_(entry && entry.subtotal) || 0,
+              }));
+            }
+          } catch (jsonError) {
+            console.warn("No se pudo parsear Detalle JSON; usando respaldo por columnas:", jsonError);
+          }
+        }
+      }
+
+      // 2. Respaldo compatible con pedidos anteriores separados por " | "
+      if (!items) {
+        const idsRaw =
+          colIndex["IDs Productos"] !== undefined
+            ? splitPipeField_(row[colIndex["IDs Productos"]])
+            : [];
+        const productsRaw = splitPipeField_(row[colIndex["Productos"]]);
+        const quantitiesRaw = splitPipeField_(row[colIndex["Cantidades"]]);
+        const unitPricesRaw = splitPipeField_(row[colIndex["Precio Unitario"]]);
+        const subtotalsRaw = splitPipeField_(row[colIndex["Subtotal"]]);
+
+        items = productsRaw.map((label, idx) => {
+          const match = label.match(/^(.*)\s+\(([^)]+)\)$/);
+          const parsedUnitPrice = parseStrictPrice_(unitPricesRaw[idx]);
+          const parsedSubtotal = parseStrictPrice_(subtotalsRaw[idx]);
+          return {
+            id: idsRaw[idx] || "",
+            nombre: match ? match[1].trim() : label,
+            talla: match ? match[2].trim() : "",
+            quantity: Number(quantitiesRaw[idx]) || 1,
+            unitPrice: parsedUnitPrice !== null ? parsedUnitPrice : 0,
+            subtotal: parsedSubtotal !== null ? parsedSubtotal : 0,
+          };
+        });
+      }
 
       const parsedTotal =
         colIndex["Total Compra"] !== undefined
