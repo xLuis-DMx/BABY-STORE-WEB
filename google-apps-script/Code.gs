@@ -1,7 +1,7 @@
 /**
  * BABY STORE — API de Inventario y Pedidos (Google Apps Script)
  *
- * Columnas reales esperadas en la hoja de productos:
+ * Columnas reales esperadas en la hoja de productos ("Hoja 1"):
  * ID | Nombre | Categoria | Descripcion | Precio | Talla | Color | Imagen | Stock | Estado
  *
  * La hoja "Pedidos" se crea automáticamente si aún no existe.
@@ -22,6 +22,7 @@ const CONFIG = {
     "Referencia Ubicacion",
     "Metodo Entrega",
     "Observaciones",
+    "IDs Productos",
     "Productos",
     "Cantidades",
     "Precio Unitario",
@@ -175,8 +176,9 @@ function processOrder_(payload) {
     throw new Error("No se encontró la columna Stock en la hoja de productos.");
   }
 
-  // 5. Validar existencia, estado Disponible y stock suficiente para TODOS los productos
+  // 5. Validar existencia, estado Disponible, precio válido (>= 0) y stock suficiente
   const insufficientList = [];
+  const invalidPriceList = [];
   const verifiedLines = [];
   let serverTotal = 0;
 
@@ -219,14 +221,22 @@ function processOrder_(payload) {
       continue;
     }
 
-    const unitPrice = parseNumeric_(sheetProduct.Precio);
+    const unitPrice = parseStrictPrice_(sheetProduct.Precio);
+    if (unitPrice === null) {
+      invalidPriceList.push({
+        id: reqItem.id,
+        nombre: String(sheetProduct.Nombre || "").trim(),
+      });
+      continue;
+    }
+
     const lineSubtotal = roundMoney_(unitPrice * reqItem.quantity);
     serverTotal = roundMoney_(serverTotal + lineSubtotal);
 
     verifiedLines.push({
-      id: sheetProduct.ID,
-      nombre: sheetProduct.Nombre,
-      talla: sheetProduct.Talla || "",
+      id: String(sheetProduct.ID || "").trim(),
+      nombre: String(sheetProduct.Nombre || "").trim(),
+      talla: String(sheetProduct.Talla || "").trim(),
       rowNumber: sheetProduct._rowNumber,
       previousStock: currentStock,
       newStock: currentStock - reqItem.quantity,
@@ -234,6 +244,15 @@ function processOrder_(payload) {
       unitPrice: unitPrice,
       subtotal: lineSubtotal,
     });
+  }
+
+  if (invalidPriceList.length > 0) {
+    return {
+      ok: false,
+      code: "INVALID_PRICE",
+      message: "Uno o más productos tienen un precio inválido en Google Sheets.",
+      details: invalidPriceList,
+    };
   }
 
   // Si cualquier producto falla o no tiene stock, cancelar toda la operación
@@ -246,47 +265,63 @@ function processOrder_(payload) {
     };
   }
 
-  // 6. Descontar stock con mecanismo de compensación (rollback) ante fallo de escritura
+  // 6. Descontar stock y registrar el pedido evitando desincronización
   const appliedStockUpdates = [];
+  let orderAppended = false;
+  const orderId = generateOrderId_();
+  const nowFormatted = Utilities.formatDate(
+    new Date(),
+    Session.getScriptTimeZone() || "America/Lima",
+    "yyyy-MM-dd HH:mm:ss"
+  );
+
   try {
     for (let i = 0; i < verifiedLines.length; i += 1) {
       const line = verifiedLines[i];
       productsSheet.getRange(line.rowNumber, stockColIndex).setValue(line.newStock);
       appliedStockUpdates.push({
+        id: line.id,
         rowNumber: line.rowNumber,
         previousStock: line.previousStock,
       });
     }
 
-    // 7. Registrar pedido en la hoja "Pedidos"
-    const orderId = generateOrderId_();
-    const nowFormatted = Utilities.formatDate(
-      new Date(),
-      Session.getScriptTimeZone() || "America/Lima",
-      "yyyy-MM-dd HH:mm:ss"
-    );
-
-    const orderRow = [
-      orderId,
-      nowFormatted,
-      idempotencyKey,
-      preventFormulaInjection_(customer.data.nombre),
-      preventFormulaInjection_(customer.data.whatsapp),
-      preventFormulaInjection_(customer.data.direccion),
-      preventFormulaInjection_(customer.data.referencia),
-      preventFormulaInjection_(customer.data.metodoEntrega),
-      preventFormulaInjection_(customer.data.observaciones),
-      preventFormulaInjection_(
+    // 7. Registrar pedido en la hoja "Pedidos" alineado por encabezados reales
+    const orderDataByHeader = {
+      "ID Pedido": orderId,
+      "Fecha y Hora": nowFormatted,
+      "Clave Idempotencia": idempotencyKey,
+      "Nombre Cliente": preventFormulaInjection_(customer.data.nombre),
+      "WhatsApp": preventFormulaInjection_(customer.data.whatsapp),
+      "Direccion": preventFormulaInjection_(customer.data.direccion),
+      "Referencia Ubicacion": preventFormulaInjection_(customer.data.referencia),
+      "Metodo Entrega": preventFormulaInjection_(customer.data.metodoEntrega),
+      "Observaciones": preventFormulaInjection_(customer.data.observaciones),
+      "IDs Productos": verifiedLines.map((l) => l.id).join(" | "),
+      "Productos": preventFormulaInjection_(
         verifiedLines.map((l) => `${l.nombre}${l.talla ? ` (${l.talla})` : ""}`).join(" | ")
       ),
-      verifiedLines.map((l) => l.quantity).join(" | "),
-      verifiedLines.map((l) => l.unitPrice.toFixed(2)).join(" | "),
-      verifiedLines.map((l) => l.subtotal.toFixed(2)).join(" | "),
-      serverTotal.toFixed(2),
-      "Confirmado",
-    ];
+      "Cantidades": verifiedLines.map((l) => l.quantity).join(" | "),
+      "Precio Unitario": verifiedLines.map((l) => l.unitPrice.toFixed(2)).join(" | "),
+      "Subtotal": verifiedLines.map((l) => l.subtotal.toFixed(2)).join(" | "),
+      "Total Compra": serverTotal.toFixed(2),
+      "Estado Pedido": "Confirmado",
+    };
+
+    const ordersLastCol = ordersSheet.getLastColumn();
+    const orderHeaders = ordersSheet
+      .getRange(1, 1, 1, ordersLastCol)
+      .getValues()[0]
+      .map((h) => String(h).trim());
+
+    const orderRow = orderHeaders.map((header) =>
+      Object.prototype.hasOwnProperty.call(orderDataByHeader, header)
+        ? orderDataByHeader[header]
+        : ""
+    );
 
     ordersSheet.appendRow(orderRow);
+    orderAppended = true;
     SpreadsheetApp.flush();
 
     return {
@@ -307,17 +342,73 @@ function processOrder_(payload) {
       message: "¡Compra registrada correctamente!",
     };
   } catch (writeError) {
-    // Compensación: restaurar el stock original si falló la actualización o el registro
+    console.error("Error durante processOrder_:", writeError);
+
+    // Si el pedido YA fue agregado a "Pedidos", NO revertir el stock para evitar inconsistencias
+    if (orderAppended) {
+      try {
+        SpreadsheetApp.flush();
+      } catch (flushError) {
+        console.error("Error al ejecutar flush tras registrar pedido:", flushError);
+      }
+
+      return {
+        ok: true,
+        duplicate: false,
+        orderId: orderId,
+        fechaHora: nowFormatted,
+        total: serverTotal,
+        items: verifiedLines.map((l) => ({
+          id: l.id,
+          nombre: l.nombre,
+          talla: l.talla,
+          quantity: l.quantity,
+          unitPrice: l.unitPrice,
+          subtotal: l.subtotal,
+          remainingStock: l.newStock,
+        })),
+        message: "¡Compra registrada correctamente!",
+      };
+    }
+
+    // Solo si el pedido NO se registró en "Pedidos", intentar compensar el stock modificado
+    const rollbackFailures = [];
     for (let i = 0; i < appliedStockUpdates.length; i += 1) {
       const item = appliedStockUpdates[i];
       try {
         productsSheet.getRange(item.rowNumber, stockColIndex).setValue(item.previousStock);
       } catch (rollbackError) {
-        // Continuar restaurando el resto de filas afectadas
+        rollbackFailures.push({
+          id: item.id,
+          rowNumber: item.rowNumber,
+          expectedStock: item.previousStock,
+          error: rollbackError.message || String(rollbackError),
+        });
       }
     }
-    SpreadsheetApp.flush();
-    throw new Error("Error al registrar el pedido. El inventario fue restaurado.");
+
+    try {
+      SpreadsheetApp.flush();
+    } catch (flushRollbackError) {
+      console.error("Error al sincronizar compensación de inventario:", flushRollbackError);
+    }
+
+    if (rollbackFailures.length > 0) {
+      console.error(
+        "Fallo parcial al restaurar inventario. Filas afectadas:",
+        JSON.stringify(rollbackFailures)
+      );
+      throw new Error(
+        "Error al registrar el pedido y no se pudo restaurar completamente el inventario en las filas: " +
+          rollbackFailures.map((f) => `${f.id} (fila ${f.rowNumber})`).join(", ")
+      );
+    }
+
+    throw new Error(
+      appliedStockUpdates.length > 0
+        ? "Error al registrar el pedido. El inventario fue restaurado correctamente."
+        : "Error al actualizar el inventario. No se realizaron cambios."
+    );
   }
 }
 
@@ -343,18 +434,36 @@ function getProductsSheet_(ss) {
 }
 
 /**
- * Obtiene o crea la hoja "Pedidos".
+ * Obtiene o crea la hoja "Pedidos" y asegura la columna "IDs Productos"
+ * sin borrar los datos existentes.
  */
 function getOrCreateOrdersSheet_(ss) {
   let sheet = ss.getSheetByName(CONFIG.ORDERS_SHEET_NAME);
   if (!sheet) {
     sheet = ss.insertSheet(CONFIG.ORDERS_SHEET_NAME);
   }
+
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(CONFIG.ORDERS_HEADERS);
     sheet.getRange(1, 1, 1, CONFIG.ORDERS_HEADERS.length).setFontWeight("bold");
     sheet.setFrozenRows(1);
+    return sheet;
   }
+
+  // Si la hoja ya existía sin "IDs Productos", agregar la columna al final sin borrar datos
+  const lastCol = sheet.getLastColumn();
+  const currentHeaders = sheet
+    .getRange(1, 1, 1, lastCol)
+    .getValues()[0]
+    .map((h) => String(h).trim());
+
+  if (currentHeaders.indexOf("IDs Productos") === -1) {
+    const newColIndex = lastCol + 1;
+    const cell = sheet.getRange(1, newColIndex);
+    cell.setValue("IDs Productos");
+    cell.setFontWeight("bold");
+  }
+
   return sheet;
 }
 
@@ -403,7 +512,7 @@ function readProductsFromSheet_(sheet) {
       Nombre: String(obj.Nombre !== undefined ? obj.Nombre : "").trim(),
       Categoria: String(obj.Categoria !== undefined ? obj.Categoria : "").trim(),
       Descripcion: String(obj.Descripcion !== undefined ? obj.Descripcion : "").trim(),
-      Precio: parseNumeric_(obj.Precio),
+      Precio: parseStrictPrice_(obj.Precio),
       Talla: String(obj.Talla !== undefined ? obj.Talla : "").trim(),
       Color: String(obj.Color !== undefined ? obj.Color : "").trim(),
       Imagen: String(obj.Imagen !== undefined ? obj.Imagen : "").trim(),
@@ -417,7 +526,8 @@ function readProductsFromSheet_(sheet) {
 
 /**
  * Busca si una clave de idempotencia ya fue registrada en "Pedidos"
- * y devuelve orderId, total e items para que checkout.js muestre la confirmación.
+ * y devuelve orderId, total e items (incluyendo id original, nombre, talla,
+ * cantidad, precio unitario y subtotal) compatibles con checkout.js.
  */
 function findOrderByIdempotencyKey_(ordersSheet, key) {
   const lastRow = ordersSheet.getLastRow();
@@ -438,6 +548,10 @@ function findOrderByIdempotencyKey_(ordersSheet, key) {
   for (let i = 0; i < values.length; i += 1) {
     const row = values[i];
     if (String(row[keyIdx]).trim() === key) {
+      const idsRaw =
+        colIndex["IDs Productos"] !== undefined
+          ? splitPipeField_(row[colIndex["IDs Productos"]])
+          : [];
       const productsRaw = splitPipeField_(row[colIndex["Productos"]]);
       const quantitiesRaw = splitPipeField_(row[colIndex["Cantidades"]]);
       const unitPricesRaw = splitPipeField_(row[colIndex["Precio Unitario"]]);
@@ -445,14 +559,22 @@ function findOrderByIdempotencyKey_(ordersSheet, key) {
 
       const items = productsRaw.map((label, idx) => {
         const match = label.match(/^(.*)\s+\(([^)]+)\)$/);
+        const parsedUnitPrice = parseStrictPrice_(unitPricesRaw[idx]);
+        const parsedSubtotal = parseStrictPrice_(subtotalsRaw[idx]);
         return {
+          id: idsRaw[idx] || "",
           nombre: match ? match[1].trim() : label,
           talla: match ? match[2].trim() : "",
           quantity: Number(quantitiesRaw[idx]) || 1,
-          unitPrice: parseNumeric_(unitPricesRaw[idx]),
-          subtotal: parseNumeric_(subtotalsRaw[idx]),
+          unitPrice: parsedUnitPrice !== null ? parsedUnitPrice : 0,
+          subtotal: parsedSubtotal !== null ? parsedSubtotal : 0,
         };
       });
+
+      const parsedTotal =
+        colIndex["Total Compra"] !== undefined
+          ? parseStrictPrice_(row[colIndex["Total Compra"]])
+          : 0;
 
       return {
         orderId: String(row[idIdx]).trim(),
@@ -460,10 +582,7 @@ function findOrderByIdempotencyKey_(ordersSheet, key) {
           colIndex["Fecha y Hora"] !== undefined
             ? String(row[colIndex["Fecha y Hora"]]).trim()
             : "",
-        total:
-          colIndex["Total Compra"] !== undefined
-            ? parseNumeric_(row[colIndex["Total Compra"]])
-            : 0,
+        total: parsedTotal !== null ? parsedTotal : 0,
         items: items,
       };
     }
@@ -561,11 +680,31 @@ function normalizeText_(value) {
     .toLowerCase();
 }
 
-function parseNumeric_(value) {
-  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
-  const cleaned = String(value || "").replace(/[^\d.,-]/g, "").replace(/,/g, "");
+/**
+ * Valida estrictamente que el precio sea numérico, finito y >= 0.
+ * Devuelve null si el valor es vacío, inválido o negativo.
+ * @param {*} value
+ * @returns {number|null}
+ */
+function parseStrictPrice_(value) {
+  if (typeof value === "number") {
+    return Number.isFinite(value) && value >= 0 ? value : null;
+  }
+
+  const raw = String(value !== undefined && value !== null ? value : "").trim();
+  if (!raw) return null;
+
+  const cleaned = raw.replace(/[^\d.,-]/g, "").replace(/,/g, "");
+  if (!cleaned || !/^-?\d+(\.\d+)?$/.test(cleaned)) {
+    return null;
+  }
+
   const parsed = Number(cleaned);
-  return Number.isFinite(parsed) ? parsed : 0;
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return null;
+  }
+
+  return parsed;
 }
 
 function roundMoney_(amount) {
