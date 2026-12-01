@@ -44,8 +44,15 @@ const InventoryApi = (() => {
       throw new Error((data && data.message) || "Respuesta inválida del servidor de inventario.");
     }
 
+    const actualHeaders =
+      Array.isArray(data.headers) && data.headers.length > 0
+        ? data.headers.slice()
+        : data.products.length > 0 && data.products[0] && typeof data.products[0] === "object"
+          ? Object.keys(data.products[0])
+          : BABY_STORE_CONFIG.EXPECTED_HEADERS.slice();
+
     return {
-      headers: BABY_STORE_CONFIG.EXPECTED_HEADERS.slice(),
+      headers: actualHeaders,
       records: data.products,
       isEmpty: data.products.length === 0,
     };

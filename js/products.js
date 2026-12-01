@@ -19,6 +19,7 @@ const ProductsModule = (() => {
     precioOferta: "Precio/oferta",
     descuentoActivo: "Descuento activo",
     porcentaje: "Porcentaje",
+    precioFinal: "PrecioFinal",
   };
 
   /**
@@ -32,6 +33,10 @@ const ProductsModule = (() => {
       .replace(/[\u0300-\u036f]/g, "")
       .trim()
       .toLowerCase();
+  }
+
+  function normalizeHeaderKey(value) {
+    return normalizeText(value).replace(/[^a-z0-9]/g, "");
   }
 
   /**
@@ -55,6 +60,15 @@ const ProductsModule = (() => {
       );
       if (fuzzyMatch) {
         mapping[field] = fuzzyMatch;
+        return;
+      }
+
+      const compactExpected = normalizeHeaderKey(expectedHeader);
+      const compactMatch = headers.find(
+        (h) => normalizeHeaderKey(h) === compactExpected
+      );
+      if (compactMatch) {
+        mapping[field] = compactMatch;
       }
     });
 
@@ -220,18 +234,47 @@ const ProductsModule = (() => {
    * @returns {Object}
    */
   function mapRecordToProduct(record, index, columnMap) {
-    const getField = (field) => {
+    const getRawField = (field) => {
       const header = columnMap[field];
-      return header && record[header] !== undefined ? String(record[header]).trim() : "";
+      if (header && record[header] !== undefined && record[header] !== null) {
+        return record[header];
+      }
+      const expectedHeader = EXACT_FIELDS[field];
+      if (
+        expectedHeader &&
+        record[expectedHeader] !== undefined &&
+        record[expectedHeader] !== null
+      ) {
+        return record[expectedHeader];
+      }
+      const targetNorm = normalizeHeaderKey(expectedHeader || field);
+      const matchedKey = Object.keys(record || {}).find(
+        (key) => normalizeHeaderKey(key) === targetNorm
+      );
+      if (
+        matchedKey &&
+        record[matchedKey] !== undefined &&
+        record[matchedKey] !== null
+      ) {
+        return record[matchedKey];
+      }
+      return null;
+    };
+
+    const getField = (field) => {
+      const raw = getRawField(field);
+      return raw === null || raw === undefined ? "" : String(raw).trim();
     };
 
     const rawPrice = getField("precio");
-    const originalPrice = parseNumericPrice(rawPrice);
+    const originalPrice = parseNumericPrice(getRawField("precio"));
+    const rawOfferVal = getRawField("precioOferta");
+    const rawPercentVal = getRawField("porcentaje");
     const pricing = resolveDiscountPricing(
       originalPrice,
-      getField("precioOferta"),
+      rawOfferVal === null ? "" : rawOfferVal,
       getField("descuentoActivo"),
-      getField("porcentaje")
+      rawPercentVal === null ? "" : rawPercentVal
     );
     const stockNumber = parseStock(getField("stock"));
     const estadoTexto = getField("estado");
