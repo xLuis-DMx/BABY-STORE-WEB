@@ -633,7 +633,74 @@ input {
 .site-footer {
   border-top: 1px solid var(--border-color);
   background-color: var(--bg-surface);
-  padding: 2rem 0;
+  padding: 2.25rem 0 2rem;
+}
+
+.footer-social {
+  text-align: center;
+  padding-bottom: 1.75rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.footer-social-title {
+  font-family: "Quicksand", sans-serif;
+  font-size: 1.2rem;
+  font-weight: 700;
+  margin: 0 0 1rem;
+  color: var(--text-main);
+}
+
+.social-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+}
+
+.social-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0.65rem 1.35rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-color);
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  font-weight: 700;
+  font-size: 0.95rem;
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--transition), background-color var(--transition), border-color var(--transition), color var(--transition), box-shadow var(--transition);
+}
+
+.social-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  transition: transform var(--transition);
+}
+
+.social-link:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.social-link:hover .social-icon {
+  transform: scale(1.08);
+}
+
+.social-facebook:hover {
+  background-color: #1877f2;
+  border-color: #1877f2;
+  color: #ffffff;
+}
+
+.social-tiktok:hover {
+  background-color: #111111;
+  border-color: #111111;
+  color: #ffffff;
 }
 
 .footer-inner {
@@ -649,6 +716,17 @@ input {
   margin: 0.2rem 0 0;
   color: var(--text-muted);
   font-size: 0.9rem;
+}
+
+@media (max-width: 600px) {
+  .footer-inner {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .social-link {
+    width: min(220px, 100%);
+  }
 }
 
 /* Drawer del Carrito */
