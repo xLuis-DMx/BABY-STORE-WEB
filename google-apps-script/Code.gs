@@ -6,28 +6,16 @@
  *
  * Estados de pedido válidos: PENDIENTE | CONFIRMADO | CANCELADO
  *
- * CONFIGURACIÓN INICIAL DE ADMINISTRADORES (ejecutar una vez en el editor de Apps Script):
- *   setupTwoAdmins("contraseña_rosadelmed", "contraseña_LuisFdelmed");
- *   // o individualmente:
- *   setupAdminAccount("rosadelmed", "contraseña_segura");
- *   setupAdminAccount("LuisFdelmed", "contraseña_segura");
+ * CONFIGURACIÓN INICIAL DE ADMINISTRADOR (ejecutar una vez en el editor de Apps Script):
+ *   setupAdminCredentials("admin", "TuContraseñaSegura");
  */
 
 const CONFIG = {
   PRODUCTS_SHEET_NAME: "Hoja 1",
   ORDERS_SHEET_NAME: "Pedidos",
-  ADMINS_SHEET_NAME: "Administradores",
   LOCK_TIMEOUT_MS: 15000,
   SESSION_TTL_SECONDS: 7200, // 2 horas
   REQUIRED_PRODUCT_HEADERS: ["ID", "Nombre", "Precio", "Stock", "Estado"],
-  ADMINS_HEADERS: [
-    "Usuario",
-    "Rol",
-    "Salt",
-    "Password Hash",
-    "Estado",
-    "Fecha Creacion",
-  ],
   ORDERS_HEADERS: [
     "ID Pedido",
     "Fecha y Hora",
@@ -52,62 +40,24 @@ const CONFIG = {
 };
 
 /**
- * Crea o actualiza una cuenta de administrador en la hoja privada "Administradores"
- * almacenando únicamente Salt + Hash SHA-256 (nunca la contraseña en texto plano).
- * Solo puede ejecutarse desde el editor de Apps Script (no existe endpoint público).
+ * Ejecuta esta función UNA VEZ desde el editor de Google Apps Script
+ * para guardar el usuario y el hash SHA-256 de la contraseña del administrador
+ * en PropertiesService (fuera del código fuente público).
  *
  * @param {string} username
  * @param {string} plainPassword
- * @param {string} [role]
  */
-function setupAdminAccount(username, plainPassword, role) {
+function setupAdminCredentials(username, plainPassword) {
   const cleanUser = sanitizeText_(username, 60);
   const cleanPass = String(plainPassword || "");
-  const cleanRole = sanitizeText_(role || "ADMINISTRADOR", 30).toUpperCase();
-
   if (!cleanUser || cleanPass.length < 6) {
     throw new Error("Ingresa un usuario válido y una contraseña de al menos 6 caracteres.");
   }
-
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const adminsSheet = getOrCreateAdminsSheet_(ss);
-  const salt = Utilities.getUuid();
-  const passHash = sha256Hex_(`${salt}:${cleanPass}`);
-  const nowFormatted = formatNow_();
-
-  const existing = findAdminByUsername_(adminsSheet, cleanUser);
-  if (existing) {
-    adminsSheet.getRange(existing.rowNumber, existing.roleColIndex).setValue(cleanRole);
-    adminsSheet.getRange(existing.rowNumber, existing.saltColIndex).setValue(salt);
-    adminsSheet.getRange(existing.rowNumber, existing.hashColIndex).setValue(passHash);
-    adminsSheet.getRange(existing.rowNumber, existing.statusColIndex).setValue("Activo");
-    SpreadsheetApp.flush();
-    Logger.log("Cuenta de administrador actualizada: " + cleanUser + " (" + cleanRole + ")");
-    return;
-  }
-
-  adminsSheet.appendRow([cleanUser, cleanRole, salt, passHash, "Activo", nowFormatted]);
-  SpreadsheetApp.flush();
-  Logger.log("Cuenta de administrador creada: " + cleanUser + " (" + cleanRole + ")");
-}
-
-/**
- * Configura simultáneamente las dos cuentas oficiales de administrador
- * ("rosadelmed" y "LuisFdelmed") con sus contraseñas independientes.
- *
- * @param {string} passwordRosa
- * @param {string} passwordLuis
- */
-function setupTwoAdmins(passwordRosa, passwordLuis) {
-  setupAdminAccount("rosadelmed", passwordRosa, "ADMINISTRADOR");
-  setupAdminAccount("LuisFdelmed", passwordLuis, "ADMINISTRADOR");
-}
-
-/**
- * Alias de compatibilidad hacia atrás.
- */
-function setupAdminCredentials(username, plainPassword) {
-  setupAdminAccount(username, plainPassword, "ADMINISTRADOR");
+  const passHash = sha256Hex_(cleanPass);
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty("ADMIN_USERNAME", cleanUser);
+  props.setProperty("ADMIN_PASSWORD_HASH", passHash);
+  Logger.log("Credenciales de administrador configuradas para: " + cleanUser);
 }
 
 /**
@@ -453,6 +403,19 @@ function createPendingOrder_(payload) {
  * ============================================================================ */
 
 function handleAdminLogin_(payload) {
+  const props = PropertiesService.getScriptProperties();
+  const storedUser = props.getProperty("ADMIN_USERNAME");
+  const storedHash = props.getProperty("ADMIN_PASSWORD_HASH");
+
+  if (!storedUser || !storedHash) {
+    return {
+      ok: false,
+      code: "ADMIN_NOT_CONFIGURED",
+      message:
+        "El administrador aún no está configurado. Ejecuta setupAdminCredentials() en Apps Script.",
+    };
+  }
+
   const username = sanitizeText_(payload && payload.username, 60);
   const password = String((payload && payload.password) || "");
   if (!username || !password) {
@@ -463,86 +426,18 @@ function handleAdminLogin_(payload) {
     };
   }
 
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const adminsSheet = ss.getSheetByName(CONFIG.ADMINS_SHEET_NAME);
-  let authenticatedUser = null;
-
-  if (adminsSheet && adminsSheet.getLastRow() > 1) {
-    const admin = findAdminByUsername_(adminsSheet, username);
-    if (!admin) {
-      return {
-        ok: false,
-        code: "INVALID_CREDENTIALS",
-        message: "Usuario o contraseña incorrectos.",
-      };
-    }
-
-    if (normalizeText_(admin.estado) !== "activo") {
-      return {
-        ok: false,
-        code: "ADMIN_DISABLED",
-        message: "Esta cuenta de administrador está deshabilitada.",
-      };
-    }
-
-    if (String(admin.role || "").trim().toUpperCase() !== "ADMINISTRADOR") {
-      return {
-        ok: false,
-        code: "UNAUTHORIZED",
-        message: "La cuenta no tiene permisos de administrador.",
-      };
-    }
-
-    const inputHash = sha256Hex_(`${admin.salt}:${password}`);
-    if (inputHash !== admin.passwordHash) {
-      return {
-        ok: false,
-        code: "INVALID_CREDENTIALS",
-        message: "Usuario o contraseña incorrectos.",
-      };
-    }
-
-    authenticatedUser = {
-      username: admin.username,
-      role: admin.role,
-    };
-  } else {
-    // Respaldo solo si aún no existe la hoja Administradores
-    const props = PropertiesService.getScriptProperties();
-    const storedUser = props.getProperty("ADMIN_USERNAME");
-    const storedHash = props.getProperty("ADMIN_PASSWORD_HASH");
-
-    if (!storedUser || !storedHash) {
-      return {
-        ok: false,
-        code: "ADMIN_NOT_CONFIGURED",
-        message:
-          "Las cuentas de administrador aún no están configuradas en Google Apps Script.",
-      };
-    }
-
-    const inputHash = sha256Hex_(password);
-    if (username !== storedUser || inputHash !== storedHash) {
-      return {
-        ok: false,
-        code: "INVALID_CREDENTIALS",
-        message: "Usuario o contraseña incorrectos.",
-      };
-    }
-
-    authenticatedUser = {
-      username: storedUser,
-      role: "ADMINISTRADOR",
+  const inputHash = sha256Hex_(password);
+  if (username !== storedUser || inputHash !== storedHash) {
+    return {
+      ok: false,
+      code: "INVALID_CREDENTIALS",
+      message: "Usuario o contraseña incorrectos.",
     };
   }
 
   const token = Utilities.getUuid();
   const expiresAt = Date.now() + CONFIG.SESSION_TTL_SECONDS * 1000;
-  const sessionData = {
-    username: authenticatedUser.username,
-    role: authenticatedUser.role,
-    expiresAt: expiresAt,
-  };
+  const sessionData = { username: storedUser, expiresAt: expiresAt };
 
   CacheService.getScriptCache().put(
     `admin_session_${token}`,
@@ -553,8 +448,7 @@ function handleAdminLogin_(payload) {
   return {
     ok: true,
     token: token,
-    username: authenticatedUser.username,
-    role: authenticatedUser.role,
+    username: storedUser,
     expiresAt: expiresAt,
   };
 }
@@ -936,79 +830,11 @@ function getProductsSheet_(ss) {
   const sheets = ss.getSheets();
   for (let i = 0; i < sheets.length; i += 1) {
     const sheet = sheets[i];
-    const name = sheet.getName();
-    if (name === CONFIG.ORDERS_SHEET_NAME || name === CONFIG.ADMINS_SHEET_NAME) {
-      continue;
-    }
+    if (sheet.getName() === CONFIG.ORDERS_SHEET_NAME) continue;
     if (hasRequiredProductHeaders_(sheet)) return sheet;
   }
 
   throw new Error("No se encontró la hoja de productos con las columnas requeridas.");
-}
-
-function getOrCreateAdminsSheet_(ss) {
-  let sheet = ss.getSheetByName(CONFIG.ADMINS_SHEET_NAME);
-  if (!sheet) {
-    sheet = ss.insertSheet(CONFIG.ADMINS_SHEET_NAME);
-  }
-  if (sheet.getLastRow() === 0) {
-    sheet.appendRow(CONFIG.ADMINS_HEADERS);
-    sheet.getRange(1, 1, 1, CONFIG.ADMINS_HEADERS.length).setFontWeight("bold");
-    sheet.setFrozenRows(1);
-  }
-  return sheet;
-}
-
-function findAdminByUsername_(adminsSheet, username) {
-  const lastRow = adminsSheet.getLastRow();
-  if (lastRow <= 1) return null;
-
-  const lastCol = adminsSheet.getLastColumn();
-  const headers = adminsSheet
-    .getRange(1, 1, 1, lastCol)
-    .getValues()[0]
-    .map((h) => String(h).trim());
-
-  const colIndex = {};
-  headers.forEach((h, idx) => {
-    colIndex[h] = idx;
-  });
-
-  const userIdx = colIndex["Usuario"];
-  const roleIdx = colIndex["Rol"];
-  const saltIdx = colIndex["Salt"];
-  const hashIdx = colIndex["Password Hash"];
-  const statusIdx = colIndex["Estado"];
-
-  if (
-    userIdx === undefined ||
-    roleIdx === undefined ||
-    saltIdx === undefined ||
-    hashIdx === undefined ||
-    statusIdx === undefined
-  ) {
-    return null;
-  }
-
-  const values = adminsSheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
-  for (let i = 0; i < values.length; i += 1) {
-    const row = values[i];
-    if (String(row[userIdx]).trim() === username) {
-      return {
-        rowNumber: i + 2,
-        roleColIndex: roleIdx + 1,
-        saltColIndex: saltIdx + 1,
-        hashColIndex: hashIdx + 1,
-        statusColIndex: statusIdx + 1,
-        username: String(row[userIdx]).trim(),
-        role: String(row[roleIdx]).trim(),
-        salt: String(row[saltIdx]).trim(),
-        passwordHash: String(row[hashIdx]).trim(),
-        estado: String(row[statusIdx]).trim(),
-      };
-    }
-  }
-  return null;
 }
 
 function getOrCreateOrdersSheet_(ss) {
