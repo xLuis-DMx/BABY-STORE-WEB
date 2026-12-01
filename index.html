@@ -6,24 +6,18 @@
   <meta name="description" content="BABY STORE — Tienda virtual de ropa infantil para niños y niñas. Conjuntos y prendas unisex.">
   <title>BABY STORE | Tienda de Ropa Infantil</title>
   <link rel="icon" type="image/jpeg" href="logo/logobabystore1.jpeg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Quicksand:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
   <!-- Encabezado principal -->
   <header class="site-header">
     <div class="container header-inner">
-      <nav class="main-nav" aria-label="Navegación principal">
-        <a href="#inicio" class="nav-link">Inicio</a>
-        <a href="#categorias" class="nav-link">Categorías</a>
-        <a href="#catalogo" class="nav-link">Catálogo</a>
-        <a href="#favoritos" class="nav-link nav-link-fav">
-          Mis favoritos <span id="favorites-count" class="nav-badge">0</span>
-        </a>
-      </nav>
-
       <div class="header-brand-block">
         <a href="#inicio" class="brand" aria-label="Inicio BABY STORE">
-          <img src="logo/logobabystore1.jpeg" alt="Logo BABY STORE" class="brand-logo" width="44" height="44">
+          <img src="logo/logobabystore1.jpeg" alt="Logo BABY STORE" class="brand-logo" width="42" height="42">
           <div class="brand-text">
             <span class="brand-name">BABY STORE</span>
             <span class="brand-tagline">Moda Infantil</span>
@@ -65,18 +59,23 @@
         </div>
       </div>
 
+      <nav class="main-nav" aria-label="Navegación principal">
+        <a href="#inicio" class="nav-link">Inicio</a>
+        <a href="#categorias" class="nav-link">Categorías</a>
+        <a href="#catalogo" class="nav-link">Catálogo</a>
+        <a href="#favoritos" class="nav-link nav-link-fav">
+          Mis favoritos <span id="favorites-count" class="nav-badge">0</span>
+        </a>
+      </nav>
+
       <div class="header-actions">
         <div class="search-box">
-          <svg class="search-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/>
-            <path d="M20 20L16.65 16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-          </svg>
           <label for="search-input" class="sr-only">Buscar productos</label>
           <input
             type="search"
             id="search-input"
             class="search-input"
-            placeholder="Buscar prenda..."
+            placeholder="Buscar producto por nombre..."
             autocomplete="off"
           >
         </div>
@@ -103,11 +102,33 @@
   </header>
 
   <main>
-    <!-- Inicio -->
-    <section id="inicio">
-      <div class="container">
-        <h1>BABY STORE</h1>
-        <p>Tienda virtual de ropa infantil para niños y niñas.</p>
+    <!-- Sección Hero -->
+    <section id="inicio" class="hero">
+      <div class="container hero-grid">
+        <div class="hero-content">
+          <span class="hero-eyebrow">Nueva Colección Infantil</span>
+          <h1 class="hero-title">Suavidad, color y estilo para cada etapa</h1>
+          <p class="hero-subtitle">
+            Descubre prendas cómodas y delicadas para niños y niñas, confeccionadas para acompañar sus primeros pasos y aventuras diarias.
+          </p>
+          <div class="hero-cta">
+            <a href="#catalogo" class="btn btn-primary">Explorar catálogo</a>
+            <a href="#categorias" class="btn btn-secondary">Ver categorías</a>
+          </div>
+        </div>
+
+        <div class="hero-highlights" aria-label="Destacados de la tienda">
+          <article class="highlight-card">
+            <span class="highlight-badge">100% Algodón</span>
+            <h2>Telas suaves</h2>
+            <p>Materiales pensados para cuidar la piel delicada de bebés y niños.</p>
+          </article>
+          <article class="highlight-card highlight-accent">
+            <span class="highlight-badge">En vivo</span>
+            <h2>Catálogo actualizado</h2>
+            <p>Inventario sincronizado directamente desde nuestra hoja de cálculo.</p>
+          </article>
+        </div>
       </div>
     </section>
 
