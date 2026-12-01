@@ -656,51 +656,68 @@ input {
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 0.9rem;
+  gap: 15px;
 }
 
 .social-link {
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.6rem;
-  padding: 0.65rem 1.35rem;
-  border-radius: 999px;
-  border: 1.5px solid var(--border-color);
-  background-color: var(--bg-page);
+  gap: 6px;
   color: var(--text-main);
-  font-weight: 700;
-  font-size: 0.95rem;
+  transition: transform var(--transition), color var(--transition);
+}
+
+.social-icon-wrap {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
   box-shadow: var(--shadow-sm);
-  transition: transform var(--transition), background-color var(--transition), border-color var(--transition), color var(--transition), box-shadow var(--transition);
+  transition: transform var(--transition), box-shadow var(--transition), filter var(--transition);
 }
 
 .social-icon {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
   transition: transform var(--transition);
 }
 
-.social-link:hover {
-  transform: translateY(-2px);
+.social-name {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  transition: color var(--transition);
+}
+
+.social-facebook .social-icon-wrap {
+  background-color: #1877f2;
+}
+
+.social-tiktok .social-icon-wrap {
+  background-color: #111111;
+}
+
+.social-link:hover .social-icon-wrap {
+  transform: translateY(-2px) scale(1.06);
   box-shadow: var(--shadow-md);
 }
 
 .social-link:hover .social-icon {
-  transform: scale(1.08);
+  transform: scale(1.06);
 }
 
-.social-facebook:hover {
-  background-color: #1877f2;
-  border-color: #1877f2;
-  color: #ffffff;
+.social-facebook:hover .social-name {
+  color: #1877f2;
 }
 
-.social-tiktok:hover {
-  background-color: #111111;
-  border-color: #111111;
-  color: #ffffff;
+.social-tiktok:hover .social-name {
+  color: #111111;
 }
 
 .footer-inner {
@@ -724,8 +741,18 @@ input {
     text-align: center;
   }
 
-  .social-link {
-    width: min(220px, 100%);
+  .social-icon-wrap {
+    width: 38px;
+    height: 38px;
+  }
+
+  .social-icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .social-name {
+    font-size: 13px;
   }
 }
 
