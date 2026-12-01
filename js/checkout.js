@@ -4,6 +4,7 @@
  */
 const CheckoutModule = (() => {
   let currentIdempotencyKey = "";
+  let lastItemsSignature = "";
   let isSubmitting = false;
 
   function generateIdempotencyKey() {
@@ -11,6 +12,13 @@ const CheckoutModule = (() => {
       return window.crypto.randomUUID();
     }
     return `bs-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  function getItemsSignature(items) {
+    return items
+      .map((item) => `${String(item.id)}:${Number(item.quantity)}`)
+      .sort()
+      .join("|");
   }
 
   function getElements() {
@@ -81,8 +89,10 @@ const CheckoutModule = (() => {
     const { modal, backdrop, formView, successView } = getElements();
     if (!modal || !backdrop) return;
 
-    if (!currentIdempotencyKey) {
+    const signature = getItemsSignature(items);
+    if (!currentIdempotencyKey || signature !== lastItemsSignature) {
       currentIdempotencyKey = generateIdempotencyKey();
+      lastItemsSignature = signature;
     }
     setError("");
     if (formView) formView.hidden = false;
@@ -295,14 +305,26 @@ const CheckoutModule = (() => {
 
       // Limpiar clave solo cuando el pedido quedó confirmado; en reintentos se conserva
       currentIdempotencyKey = "";
+      lastItemsSignature = "";
       form.reset();
       if (formView) formView.hidden = true;
       if (successView) successView.hidden = false;
 
-      // Limpiar carrito y actualizar catálogo desde Google Sheets
+      // Limpiar carrito tras confirmación del servidor
       CartModule.clear({ silent: true });
+
+      // Actualizar catálogo en bloque independiente para no afectar la confirmación exitosa
       if (window.BabyStoreApp && typeof window.BabyStoreApp.refreshCatalog === "function") {
-        await window.BabyStoreApp.refreshCatalog({ showUpdatedToast: true });
+        try {
+          await window.BabyStoreApp.refreshCatalog({ showUpdatedToast: true });
+        } catch (refreshError) {
+          console.warn("Pedido confirmado, pero falló la actualización visual del catálogo:", refreshError);
+          CartModule.showToast(
+            "info",
+            "Tu pedido fue confirmado",
+            "El inventario no pudo actualizarse visualmente en este momento."
+          );
+        }
       }
     } catch (error) {
       CartModule.showToast(
