@@ -162,13 +162,13 @@ const CheckoutModule = (() => {
   }
 
   /**
-   * Valida que la respuesta del servidor contenga todos los datos obligatorios
-   * de una compra confirmada.
+   * Valida que la respuesta del servidor corresponda a un pedido guardado en estado PENDIENTE.
    * @param {Object} result
    * @returns {boolean}
    */
-  function isValidConfirmedResponse(result) {
+  function isValidPendingOrderResponse(result) {
     if (!result || result.ok !== true) return false;
+    if (String(result.estado || "").trim().toUpperCase() !== "PENDIENTE") return false;
     if (typeof result.orderId !== "string" || result.orderId.trim() === "") return false;
     if (typeof result.total !== "number" || !Number.isFinite(result.total) || result.total < 0) {
       return false;
@@ -293,13 +293,13 @@ const CheckoutModule = (() => {
         return;
       }
 
-      if (!isValidConfirmedResponse(result)) {
+      if (!isValidPendingOrderResponse(result)) {
         CartModule.showToast(
           "error",
-          "No se pudo procesar tu compra. Inténtalo nuevamente.",
-          "La respuesta del servidor es incompleta o inválida."
+          "No se pudo registrar tu pedido. Inténtalo nuevamente.",
+          "Verifica que la nueva versión de Code.gs esté desplegada en Apps Script."
         );
-        setError("El servidor no devolvió una confirmación completa del pedido. Tu carrito no se ha modificado.");
+        setError("El servidor no devolvió el pedido en estado PENDIENTE. Asegúrate de desplegar la nueva versión de Code.gs en Google Apps Script.");
         return;
       }
 
