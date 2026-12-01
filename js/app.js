@@ -189,17 +189,11 @@
       });
 
       applyFiltersAndRender();
-      if (options.showUpdatedToast) {
-        CartModule.showToast("info", "Tu inventario se ha actualizado correctamente.");
-      }
     });
 
     dom.searchInput?.addEventListener("input", (event) => {
       state.searchQuery = event.target.value || "";
       applyFiltersAndRender();
-      if (options.showUpdatedToast) {
-        CartModule.showToast("info", "Tu inventario se ha actualizado correctamente.");
-      }
     });
 
     dom.refreshBtn?.addEventListener("click", () => {
