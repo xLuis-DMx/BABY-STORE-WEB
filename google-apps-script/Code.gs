@@ -141,6 +141,9 @@ function processOrder_(payload) {
       ok: true,
       duplicate: true,
       orderId: existingOrder.orderId,
+      fechaHora: existingOrder.fechaHora,
+      total: existingOrder.total,
+      items: existingOrder.items,
       message: "Este pedido ya había sido registrado previamente.",
     };
   }
@@ -200,7 +203,11 @@ function processOrder_(payload) {
       continue;
     }
 
-    const currentStock = Number(sheetProduct.Stock);
+    const rawStock = sheetProduct.Stock;
+    const currentStock =
+      rawStock === "" || rawStock === null || rawStock === undefined
+        ? NaN
+        : Number(rawStock);
     if (!Number.isInteger(currentStock) || currentStock < reqItem.quantity) {
       insufficientList.push({
         id: reqItem.id,
@@ -300,10 +307,14 @@ function processOrder_(payload) {
       message: "¡Compra registrada correctamente!",
     };
   } catch (writeError) {
-    // Compensación: restaurar el stock original si falló el registro
+    // Compensación: restaurar el stock original si falló la actualización o el registro
     for (let i = 0; i < appliedStockUpdates.length; i += 1) {
       const item = appliedStockUpdates[i];
-      productsSheet.getRange(item.rowNumber, stockColIndex).setValue(item.previousStock);
+      try {
+        productsSheet.getRange(item.rowNumber, stockColIndex).setValue(item.previousStock);
+      } catch (rollbackError) {
+        // Continuar restaurando el resto de filas afectadas
+      }
     }
     SpreadsheetApp.flush();
     throw new Error("Error al registrar el pedido. El inventario fue restaurado.");
@@ -338,6 +349,8 @@ function getOrCreateOrdersSheet_(ss) {
   let sheet = ss.getSheetByName(CONFIG.ORDERS_SHEET_NAME);
   if (!sheet) {
     sheet = ss.insertSheet(CONFIG.ORDERS_SHEET_NAME);
+  }
+  if (sheet.getLastRow() === 0) {
     sheet.appendRow(CONFIG.ORDERS_HEADERS);
     sheet.getRange(1, 1, 1, CONFIG.ORDERS_HEADERS.length).setFontWeight("bold");
     sheet.setFrozenRows(1);
@@ -346,7 +359,8 @@ function getOrCreateOrdersSheet_(ss) {
 }
 
 /**
- * Lee todos los productos desde la hoja preservando el número de fila real.
+ * Lee todos los productos desde la hoja preservando el número de fila real
+ * y los encabezados exactos en español.
  */
 function readProductsFromSheet_(sheet) {
   const data = sheet.getDataRange().getValues();
@@ -355,6 +369,15 @@ function readProductsFromSheet_(sheet) {
   }
 
   const headers = data[0].map((h) => String(h).trim());
+  const missingHeaders = CONFIG.REQUIRED_PRODUCT_HEADERS.filter(
+    (req) => headers.indexOf(req) === -1
+  );
+  if (missingHeaders.length > 0) {
+    throw new Error(
+      "Faltan encabezados requeridos en la hoja de productos: " + missingHeaders.join(", ")
+    );
+  }
+
   const products = [];
   const rowsById = {};
 
@@ -367,22 +390,25 @@ function readProductsFromSheet_(sheet) {
       if (header) obj[header] = row[idx];
     });
 
-    const idStr = String(obj.ID || "").trim();
+    const idStr = String(obj.ID !== undefined ? obj.ID : "").trim();
     if (idStr) {
       rowsById[idStr] = obj;
     }
 
+    const rawStock = String(obj.Stock !== undefined ? obj.Stock : "").trim();
+    const parsedStock = rawStock === "" ? null : Number(rawStock);
+
     products.push({
       ID: idStr,
-      Nombre: String(obj.Nombre || "").trim(),
-      Categoria: String(obj.Categoria || "").trim(),
-      Descripcion: String(obj.Descripcion || "").trim(),
+      Nombre: String(obj.Nombre !== undefined ? obj.Nombre : "").trim(),
+      Categoria: String(obj.Categoria !== undefined ? obj.Categoria : "").trim(),
+      Descripcion: String(obj.Descripcion !== undefined ? obj.Descripcion : "").trim(),
       Precio: parseNumeric_(obj.Precio),
-      Talla: String(obj.Talla || "").trim(),
-      Color: String(obj.Color || "").trim(),
-      Imagen: String(obj.Imagen || "").trim(),
-      Stock: Number(obj.Stock),
-      Estado: String(obj.Estado || "").trim(),
+      Talla: String(obj.Talla !== undefined ? obj.Talla : "").trim(),
+      Color: String(obj.Color !== undefined ? obj.Color : "").trim(),
+      Imagen: String(obj.Imagen !== undefined ? obj.Imagen : "").trim(),
+      Stock: Number.isFinite(parsedStock) ? parsedStock : null,
+      Estado: String(obj.Estado !== undefined ? obj.Estado : "").trim(),
     });
   }
 
@@ -390,24 +416,65 @@ function readProductsFromSheet_(sheet) {
 }
 
 /**
- * Busca si una clave de idempotencia ya fue registrada en "Pedidos".
+ * Busca si una clave de idempotencia ya fue registrada en "Pedidos"
+ * y devuelve orderId, total e items para que checkout.js muestre la confirmación.
  */
 function findOrderByIdempotencyKey_(ordersSheet, key) {
   const lastRow = ordersSheet.getLastRow();
   if (lastRow <= 1) return null;
 
-  const headers = ordersSheet.getRange(1, 1, 1, ordersSheet.getLastColumn()).getValues()[0];
-  const keyCol = headers.indexOf("Clave Idempotencia") + 1;
-  const idCol = headers.indexOf("ID Pedido") + 1;
-  if (keyCol <= 0 || idCol <= 0) return null;
+  const lastCol = ordersSheet.getLastColumn();
+  const headers = ordersSheet.getRange(1, 1, 1, lastCol).getValues()[0].map(String);
+  const colIndex = {};
+  headers.forEach((h, idx) => {
+    colIndex[h.trim()] = idx;
+  });
 
-  const values = ordersSheet.getRange(2, 1, lastRow - 1, ordersSheet.getLastColumn()).getValues();
+  const keyIdx = colIndex["Clave Idempotencia"];
+  const idIdx = colIndex["ID Pedido"];
+  if (keyIdx === undefined || idIdx === undefined) return null;
+
+  const values = ordersSheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
   for (let i = 0; i < values.length; i += 1) {
-    if (String(values[i][keyCol - 1]).trim() === key) {
-      return { orderId: String(values[i][idCol - 1]).trim() };
+    const row = values[i];
+    if (String(row[keyIdx]).trim() === key) {
+      const productsRaw = splitPipeField_(row[colIndex["Productos"]]);
+      const quantitiesRaw = splitPipeField_(row[colIndex["Cantidades"]]);
+      const unitPricesRaw = splitPipeField_(row[colIndex["Precio Unitario"]]);
+      const subtotalsRaw = splitPipeField_(row[colIndex["Subtotal"]]);
+
+      const items = productsRaw.map((label, idx) => {
+        const match = label.match(/^(.*)\s+\(([^)]+)\)$/);
+        return {
+          nombre: match ? match[1].trim() : label,
+          talla: match ? match[2].trim() : "",
+          quantity: Number(quantitiesRaw[idx]) || 1,
+          unitPrice: parseNumeric_(unitPricesRaw[idx]),
+          subtotal: parseNumeric_(subtotalsRaw[idx]),
+        };
+      });
+
+      return {
+        orderId: String(row[idIdx]).trim(),
+        fechaHora:
+          colIndex["Fecha y Hora"] !== undefined
+            ? String(row[colIndex["Fecha y Hora"]]).trim()
+            : "",
+        total:
+          colIndex["Total Compra"] !== undefined
+            ? parseNumeric_(row[colIndex["Total Compra"]])
+            : 0,
+        items: items,
+      };
     }
   }
   return null;
+}
+
+function splitPipeField_(value) {
+  const str = String(value || "").trim();
+  if (!str) return [];
+  return str.split(" | ").map((part) => part.trim());
 }
 
 function validateCustomer_(customer) {
