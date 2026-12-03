@@ -203,6 +203,36 @@
   <!-- Contenedor de notificaciones Toast -->
   <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
+  <!-- Modal Lightbox para vista completa de imágenes -->
+  <div
+    id="image-lightbox"
+    class="image-lightbox"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="lightbox-caption"
+    aria-hidden="true"
+    hidden
+  >
+    <div class="image-lightbox-backdrop" data-lightbox-close></div>
+    <div class="image-lightbox-dialog">
+      <button
+        type="button"
+        id="lightbox-close-btn"
+        class="image-lightbox-close"
+        aria-label="Cerrar vista previa"
+      >
+        &times;
+      </button>
+      <img
+        id="lightbox-img"
+        class="image-lightbox-img"
+        src=""
+        alt=""
+      >
+      <p id="lightbox-caption" class="image-lightbox-caption"></p>
+    </div>
+  </div>
+
   <!-- Panel lateral del Carrito -->
   <div id="cart-backdrop" class="backdrop" hidden></div>
   <aside id="cart-drawer" class="cart-drawer" aria-label="Carrito de compras" aria-hidden="true">
@@ -245,7 +275,7 @@
   <script src="js/config.js?v=20261201"></script>
   <script src="js/sheets.js?v=20261201"></script>
   <script src="js/inventory-api.js?v=20261201"></script>
-  <script src="js/products.js?v=20261201"></script>
+  <script src="js/products.js?v=20261203"></script>
   <script src="js/favorites.js?v=20261201"></script>
   <script src="js/cart.js?v=20261201"></script>
   <script src="js/app.js?v=20261201"></script>

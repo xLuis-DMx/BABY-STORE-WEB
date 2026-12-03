@@ -407,11 +407,16 @@ const ProductsModule = (() => {
       img.className = "product-image";
       img.src = product.imagen || BABY_STORE_CONFIG.PLACEHOLDER_IMAGE;
       img.alt = product.nombre;
+      img.title = "Clic para ampliar imagen";
       img.loading = "lazy";
       img.addEventListener("error", () => {
         if (img.src !== BABY_STORE_CONFIG.PLACEHOLDER_IMAGE) {
           img.src = BABY_STORE_CONFIG.PLACEHOLDER_IMAGE;
         }
+      });
+      img.addEventListener("click", (event) => {
+        event.stopPropagation();
+        openImageLightbox(img.currentSrc || img.src, product.nombre);
       });
 
       const categoryTag = document.createElement("span");
@@ -546,6 +551,89 @@ const ProductsModule = (() => {
     gridEl.hidden = false;
   }
 
+  let lightboxInitialized = false;
+  let lightboxCloseTimer = null;
+
+  function initImageLightbox() {
+    if (lightboxInitialized) return;
+    const lightbox = document.getElementById("image-lightbox");
+    const closeBtn = document.getElementById("lightbox-close-btn");
+    if (!lightbox) return;
+
+    lightboxInitialized = true;
+
+    if (closeBtn) {
+      closeBtn.addEventListener("click", closeImageLightbox);
+    }
+
+    lightbox.addEventListener("click", (event) => {
+      if (
+        !event.target.closest(".image-lightbox-img") &&
+        !event.target.closest(".image-lightbox-caption")
+      ) {
+        closeImageLightbox();
+      }
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !lightbox.hidden) {
+        closeImageLightbox();
+      }
+    });
+  }
+
+  function openImageLightbox(src, title) {
+    const lightbox = document.getElementById("image-lightbox");
+    const lightboxImg = document.getElementById("lightbox-img");
+    const lightboxCaption = document.getElementById("lightbox-caption");
+    const closeBtn = document.getElementById("lightbox-close-btn");
+    if (!lightbox || !lightboxImg) return;
+
+    initImageLightbox();
+
+    if (lightboxCloseTimer) {
+      clearTimeout(lightboxCloseTimer);
+      lightboxCloseTimer = null;
+    }
+
+    lightboxImg.src = src || BABY_STORE_CONFIG.PLACEHOLDER_IMAGE;
+    lightboxImg.alt = title || "Vista ampliada del producto";
+    if (lightboxCaption) {
+      lightboxCaption.textContent = title || "";
+      lightboxCaption.hidden = !title;
+    }
+
+    lightbox.hidden = false;
+    lightbox.setAttribute("aria-hidden", "false");
+    document.body.classList.add("lightbox-open");
+
+    requestAnimationFrame(() => {
+      lightbox.classList.add("is-open");
+    });
+
+    if (closeBtn) {
+      closeBtn.focus();
+    }
+  }
+
+  function closeImageLightbox() {
+    const lightbox = document.getElementById("image-lightbox");
+    const lightboxImg = document.getElementById("lightbox-img");
+    if (!lightbox || lightbox.hidden) return;
+
+    lightbox.classList.remove("is-open");
+    lightbox.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("lightbox-open");
+
+    lightboxCloseTimer = setTimeout(() => {
+      lightbox.hidden = true;
+      if (lightboxImg) {
+        lightboxImg.src = "";
+      }
+      lightboxCloseTimer = null;
+    }, 220);
+  }
+
   return {
     detectColumnMapping,
     mapRecordToProduct,
@@ -555,5 +643,7 @@ const ProductsModule = (() => {
     formatPrice,
     showStatus,
     renderGrid,
+    openImageLightbox,
+    closeImageLightbox,
   };
 })();
