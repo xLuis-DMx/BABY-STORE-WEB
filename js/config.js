@@ -4,8 +4,8 @@
  */
 const BABY_STORE_CONFIG = Object.freeze({
   SHEETS_CSV_URL:
-    "https://docs.google.com/spreadsheets/d/e/2PACX-1vQFXE4_aR6aR1p7BBDLz_OunTQ2P4G6nW6Z-EA6-8hFLTCH6QheSMDgeQLz-uTF3lO-eCJ2ELdMu62j/pub?output=csv",
-  // Pega aquí la URL de tu Web App desplegada en Google Apps Script (/exec)
+    "https://docs.google.com/spreadsheets/d/e/2PACX-1vSh_7QVGq59QHYcZYm9ITD7N52MTJzLgKE8ak9a9YH9NMz-r8Mqk-uywcLi1j1TWP6Q-OW6QJTctmTb/pub?gid=0&single=true&output=csv",
+  // URL del Cloudflare Worker conectado al Web App de Google Apps Script (/exec)
   APPS_SCRIPT_URL: "https://baby-store-api.luisfernandodelgadomedina.workers.dev",
   EXPECTED_HEADERS: [
     "ID",
