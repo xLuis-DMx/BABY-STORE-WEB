@@ -132,34 +132,6 @@
       state.allProducts = records.map((record, index) =>
         ProductsModule.mapRecordToProduct(record, index, columnMap)
       );
-      if (
-        !state.allProducts.some((p) =>
-          String(p.imagen || "").includes("conjunto-lazo-denim.jpg")
-        )
-      ) {
-        state.allProducts.push({
-          id: "conjunto-lazo-denim",
-          nombre: "Conjunto Lazo Denim",
-          categoria: "Niñas",
-          descripcion: "Polo blanco con detalle de lazo denim y short azul infantil.",
-          precioTexto: "Consultar precio",
-          precioOriginal: 0,
-          precioNumerico: 0,
-          precioOferta: null,
-          hasDiscount: false,
-          descuentoActivo: false,
-          descuentoPorcentaje: 0,
-          talla: "M",
-          color: "Blanco / Azul",
-          imagen: "assets/img/conjunto-lazo-denim.jpg",
-          stock: null,
-          stockTexto: "",
-          estado: "Disponible",
-          isActive: true,
-          isOutOfStock: false,
-          raw: {},
-        });
-      }
       state.activeProducts = ProductsModule.filterActiveProducts(state.allProducts);
       CartModule.syncWithCatalog(state.activeProducts);
       if (typeof FavoritesModule !== "undefined") {
