@@ -10,10 +10,7 @@ const InventoryApi = (() => {
   function isConfigured() {
     const url = BABY_STORE_CONFIG.APPS_SCRIPT_URL;
 
-    return (
-      typeof url === "string" &&
-      url.trim() === "https://baby-store-api.luisfernandodelgadomedina.workers.dev"
-    );
+    return typeof url === "string" && /^https:\/\/.+/.test(url.trim());
   }
   /**
    * Consulta productos y stock en tiempo real desde Google Apps Script.
