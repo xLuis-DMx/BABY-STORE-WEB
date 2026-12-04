@@ -4,8 +4,83 @@
  */
 const CartModule = (() => {
   const STORAGE_KEY = "baby_store_cart_v1";
+  const DELIVERY_STORAGE_KEY = "baby_store_delivery_v1";
   const TOAST_DURATION_MS = 3000;
   let items = loadFromStorage();
+  let deliverySelection = loadDeliveryFromStorage();
+
+  function loadDeliveryFromStorage() {
+    try {
+      const saved = localStorage.getItem(DELIVERY_STORAGE_KEY);
+      const parsed = saved ? JSON.parse(saved) : null;
+      if (parsed && typeof parsed === "object") {
+        return {
+          department: String(parsed.department || ""),
+          province: String(parsed.province || ""),
+          district: String(parsed.district || ""),
+        };
+      }
+    } catch {
+      // Ignorar si localStorage no está disponible
+    }
+    return { department: "", province: "", district: "" };
+  }
+
+  function saveDeliveryToStorage() {
+    try {
+      localStorage.setItem(DELIVERY_STORAGE_KEY, JSON.stringify(deliverySelection));
+    } catch {
+      // Ignorar si localStorage no está disponible
+    }
+  }
+
+  function getDeliveryLocations() {
+    return (
+      (typeof BABY_STORE_CONFIG !== "undefined" &&
+        BABY_STORE_CONFIG.DELIVERY &&
+        BABY_STORE_CONFIG.DELIVERY.LOCATIONS) ||
+      {}
+    );
+  }
+
+  function getSelectedDeliveryInfo() {
+    const { department, province, district } = deliverySelection;
+    if (!department || !province || !district) {
+      return {
+        department,
+        province,
+        district,
+        isComplete: false,
+        hasTariff: false,
+        cost: 0,
+        label: "Selecciona ubicación",
+      };
+    }
+
+    const locations = getDeliveryLocations();
+    const rate = locations[department]?.[province]?.[district];
+    if (typeof rate === "number" && Number.isFinite(rate) && rate >= 0) {
+      return {
+        department,
+        province,
+        district,
+        isComplete: true,
+        hasTariff: true,
+        cost: rate,
+        label: ProductsModule.formatCurrency(rate),
+      };
+    }
+
+    return {
+      department,
+      province,
+      district,
+      isComplete: true,
+      hasTariff: false,
+      cost: 0,
+      label: "Pendiente de confirmación",
+    };
+  }
 
   function loadFromStorage() {
     try {
@@ -289,7 +364,11 @@ const CartModule = (() => {
    * @returns {string}
    */
   function buildWhatsAppUrl() {
-    const totalAmount = getSubtotalAmount();
+    const subtotalAmount = getSubtotalAmount();
+    const deliveryInfo = getSelectedDeliveryInfo();
+    const deliveryCost = deliveryInfo.hasTariff ? deliveryInfo.cost : 0;
+    const totalAmount = subtotalAmount + deliveryCost;
+
     const lines = [
       "Hola ABI STORE, quiero realizar el siguiente pedido:",
       "",
@@ -313,8 +392,25 @@ const CartModule = (() => {
       }),
       "",
       `Total de unidades: ${getTotalCount()}`,
-      `Total de la compra: ${ProductsModule.formatCurrency(totalAmount)}`,
+      `Subtotal productos: ${ProductsModule.formatCurrency(subtotalAmount)}`,
     ];
+
+    if (deliveryInfo.isComplete) {
+      lines.push(
+        `Ubicación de delivery: ${deliveryInfo.department} / ${deliveryInfo.province} / ${deliveryInfo.district}`
+      );
+      lines.push(`Costo de delivery: ${deliveryInfo.label}`);
+    } else {
+      lines.push("Costo de delivery: Por confirmar ubicación");
+    }
+
+    const totalSuffix =
+      deliveryInfo.isComplete && !deliveryInfo.hasTariff
+        ? " (+ envío por confirmar)"
+        : "";
+    lines.push(
+      `Total de la compra: ${ProductsModule.formatCurrency(totalAmount)}${totalSuffix}`
+    );
 
     const message = encodeURIComponent(lines.join("\n"));
     return `https://wa.me/${BABY_STORE_CONFIG.WHATSAPP_NUMBER}?text=${message}`;
@@ -339,6 +435,14 @@ const CartModule = (() => {
       quantity: item.quantity,
     }));
 
+    const deliveryInfo = getSelectedDeliveryInfo();
+    const direccionTexto = deliveryInfo.isComplete
+      ? `${deliveryInfo.department} - ${deliveryInfo.province} - ${deliveryInfo.district}`
+      : "Por coordinar en WhatsApp";
+    const obsTexto = deliveryInfo.isComplete
+      ? `Delivery: ${deliveryInfo.label}`
+      : "";
+
     // Registrar pedido como PENDIENTE en segundo plano si la API está disponible (sin descontar stock)
     if (typeof InventoryApi !== "undefined" && InventoryApi.isConfigured()) {
       InventoryApi.submitOrder({
@@ -346,10 +450,10 @@ const CartModule = (() => {
         customer: {
           nombre: "Pedido vía WhatsApp",
           whatsapp: "-",
-          direccion: "Por coordinar en WhatsApp",
+          direccion: direccionTexto,
           referencia: "-",
           metodoEntrega: "WhatsApp",
-          observaciones: "",
+          observaciones: obsTexto,
         },
         items: orderItems,
       }).catch(() => {
@@ -373,6 +477,7 @@ const CartModule = (() => {
     const unitsEl = document.getElementById("cart-units-summary");
     const itemsEl = document.getElementById("cart-items");
     const subtotalEl = document.getElementById("cart-subtotal");
+    const deliveryEl = document.getElementById("cart-delivery");
     const totalEl = document.getElementById("cart-total");
     const clearBtn = document.getElementById("cart-clear-btn");
     const checkoutBtn = document.getElementById("cart-checkout-btn");
@@ -380,8 +485,11 @@ const CartModule = (() => {
     if (!countEl || !itemsEl || !totalEl || !clearBtn) return;
 
     const totalUnits = getTotalCount();
-    const totalAmount = getSubtotalAmount();
-    const formattedTotal = ProductsModule.formatCurrency(totalAmount);
+    const subtotalAmount = getSubtotalAmount();
+    const deliveryInfo = getSelectedDeliveryInfo();
+    const deliveryCost =
+      items.length > 0 && deliveryInfo.hasTariff ? deliveryInfo.cost : 0;
+    const finalTotal = subtotalAmount + deliveryCost;
 
     countEl.textContent = String(totalUnits);
     if (unitsEl) {
@@ -389,9 +497,12 @@ const CartModule = (() => {
         totalUnits === 1 ? "1 unidad" : `${totalUnits} unidades`;
     }
     if (subtotalEl) {
-      subtotalEl.textContent = formattedTotal;
+      subtotalEl.textContent = ProductsModule.formatCurrency(subtotalAmount);
     }
-    totalEl.textContent = formattedTotal;
+    if (deliveryEl) {
+      deliveryEl.textContent = deliveryInfo.label;
+    }
+    totalEl.textContent = ProductsModule.formatCurrency(finalTotal);
 
     clearBtn.disabled = items.length === 0;
     if (checkoutBtn) {
@@ -539,6 +650,99 @@ const CartModule = (() => {
     backdrop.hidden = true;
   }
 
+  function populateSelectOptions(selectEl, placeholder, keys, selectedValue) {
+    if (!selectEl) return;
+    selectEl.innerHTML = "";
+    const defaultOpt = document.createElement("option");
+    defaultOpt.value = "";
+    defaultOpt.textContent = placeholder;
+    selectEl.appendChild(defaultOpt);
+
+    keys.forEach((key) => {
+      const opt = document.createElement("option");
+      opt.value = key;
+      opt.textContent = key;
+      selectEl.appendChild(opt);
+    });
+
+    if (selectedValue && keys.includes(selectedValue)) {
+      selectEl.value = selectedValue;
+    } else {
+      selectEl.value = "";
+    }
+    selectEl.disabled = keys.length === 0;
+  }
+
+  function initDeliveryControls() {
+    const deptEl = document.getElementById("delivery-department");
+    const provEl = document.getElementById("delivery-province");
+    const distEl = document.getElementById("delivery-district");
+    if (!deptEl || !provEl || !distEl) return;
+
+    const locations = getDeliveryLocations();
+    const deptKeys = Object.keys(locations);
+
+    const syncProvincesAndDistricts = () => {
+      const provMap = locations[deliverySelection.department] || {};
+      const provKeys = Object.keys(provMap);
+      if (!provKeys.includes(deliverySelection.province)) {
+        deliverySelection.province = "";
+      }
+      populateSelectOptions(
+        provEl,
+        "Provincia",
+        provKeys,
+        deliverySelection.province
+      );
+
+      const distMap = provMap[deliverySelection.province] || {};
+      const distKeys = Object.keys(distMap);
+      if (!distKeys.includes(deliverySelection.district)) {
+        deliverySelection.district = "";
+      }
+      populateSelectOptions(
+        distEl,
+        "Distrito",
+        distKeys,
+        deliverySelection.district
+      );
+    };
+
+    if (!deptKeys.includes(deliverySelection.department)) {
+      deliverySelection.department = "";
+    }
+    populateSelectOptions(
+      deptEl,
+      "Departamento",
+      deptKeys,
+      deliverySelection.department
+    );
+    syncProvincesAndDistricts();
+
+    deptEl.addEventListener("change", () => {
+      deliverySelection.department = deptEl.value;
+      deliverySelection.province = "";
+      deliverySelection.district = "";
+      syncProvincesAndDistricts();
+      saveDeliveryToStorage();
+      render();
+    });
+
+    provEl.addEventListener("change", () => {
+      deliverySelection.province = provEl.value;
+      deliverySelection.district = "";
+      syncProvincesAndDistricts();
+      saveDeliveryToStorage();
+      render();
+    });
+
+    distEl.addEventListener("change", () => {
+      deliverySelection.district = distEl.value;
+      saveDeliveryToStorage();
+      render();
+    });
+  }
+
   function initDrawerControls() {
     const toggleBtn = document.getElementById("cart-toggle-btn");
     const closeBtn = document.getElementById("cart-close-btn");
@@ -552,6 +756,7 @@ const CartModule = (() => {
     clearBtn?.addEventListener("click", () => clear());
     checkoutBtn?.addEventListener("click", checkoutWhatsApp);
 
+    initDeliveryControls();
     render();
   }
 

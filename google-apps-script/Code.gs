@@ -72,11 +72,18 @@ function doGet(e) {
       const ss = SpreadsheetApp.getActiveSpreadsheet();
       const sheet = getProductsSheet_(ss);
       const { products } = readProductsFromSheet_(sheet);
+      const salesByProductId = getConfirmedSalesByProductId_(ss);
+      const enrichedProducts = products.map((product) => {
+        const soldCount = salesByProductId[product.ID] || 0;
+        return Object.assign({}, product, {
+          UnidadesVendidas: soldCount,
+        });
+      });
 
       return jsonResponse_({
         ok: true,
         action: action,
-        products: products,
+        products: enrichedProducts,
         timestamp: new Date().toISOString(),
       });
     }
@@ -1028,6 +1035,21 @@ function readProductsFromSheet_(sheet) {
     const rawStock = String(obj.Stock !== undefined ? obj.Stock : "").trim();
     const parsedStock = rawStock === "" ? null : Number(rawStock);
     const pricing = resolveSheetProductPricing_(obj, displayObj);
+    const rawRegistrationDate = getOptionalSheetField_(obj, [
+      "Fecha registro",
+      "Fecha de registro",
+      "FechaRegistro",
+      "Fecha",
+    ]);
+    const formattedRegistrationDate = formatOptionalSheetDate_(
+      rawRegistrationDate,
+      getOptionalSheetField_(displayObj, [
+        "Fecha registro",
+        "Fecha de registro",
+        "FechaRegistro",
+        "Fecha",
+      ])
+    );
 
     products.push({
       ID: idStr,
@@ -1045,10 +1067,70 @@ function readProductsFromSheet_(sheet) {
       "Descuento activo": pricing.discountActive ? "SI" : pricing.rawDiscountActive,
       Porcentaje: pricing.discountPercent !== null ? pricing.discountPercent : "",
       PrecioFinal: pricing.finalPrice,
+      "Fecha registro": formattedRegistrationDate,
     });
   }
 
   return { headers, products, rowsById };
+}
+
+function formatOptionalSheetDate_(rawValue, displayValue) {
+  if (rawValue instanceof Date && !isNaN(rawValue.getTime())) {
+    return Utilities.formatDate(
+      rawValue,
+      Session.getScriptTimeZone() || "America/Lima",
+      "yyyy-MM-dd"
+    );
+  }
+  const str = String(
+    displayValue !== undefined && displayValue !== null && String(displayValue).trim() !== ""
+      ? displayValue
+      : rawValue !== undefined && rawValue !== null
+        ? rawValue
+        : ""
+  ).trim();
+  return str;
+}
+
+function getConfirmedSalesByProductId_(ss) {
+  const salesMap = {};
+  const ordersSheet = ss.getSheetByName(CONFIG.ORDERS_SHEET_NAME);
+  if (!ordersSheet) return salesMap;
+
+  const lastRow = ordersSheet.getLastRow();
+  const lastCol = ordersSheet.getLastColumn();
+  if (lastRow <= 1 || lastCol === 0) return salesMap;
+
+  const headers = ordersSheet
+    .getRange(1, 1, 1, lastCol)
+    .getValues()[0]
+    .map((h) => String(h).trim());
+
+  const colIndex = {};
+  headers.forEach((h, idx) => {
+    colIndex[h] = idx;
+  });
+
+  if (colIndex["Estado Pedido"] === undefined) return salesMap;
+
+  const values = ordersSheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+  for (let i = 0; i < values.length; i += 1) {
+    const row = values[i];
+    const status = normalizeAdminStatus_(String(row[colIndex["Estado Pedido"]] || ""));
+    if (status !== "CONFIRMADO") continue;
+
+    const items = extractOrderItemsFromRow_(row, colIndex);
+    for (let j = 0; j < items.length; j += 1) {
+      const item = items[j];
+      const itemId = String(item && item.id ? item.id : "").trim();
+      const qty = Number(item && item.quantity);
+      if (itemId && Number.isFinite(qty) && qty > 0) {
+        salesMap[itemId] = (salesMap[itemId] || 0) + qty;
+      }
+    }
+  }
+
+  return salesMap;
 }
 
 function extractOrderItemsFromRow_(row, colIndex) {

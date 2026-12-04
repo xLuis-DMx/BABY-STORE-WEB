@@ -132,6 +132,7 @@
       state.allProducts = records.map((record, index) =>
         ProductsModule.mapRecordToProduct(record, index, columnMap)
       );
+      ProductsModule.markBestSellers(state.allProducts);
       state.activeProducts = ProductsModule.filterActiveProducts(state.allProducts);
       CartModule.syncWithCatalog(state.activeProducts);
       if (typeof FavoritesModule !== "undefined") {

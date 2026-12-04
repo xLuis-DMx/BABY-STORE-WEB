@@ -20,6 +20,8 @@ const ProductsModule = (() => {
     descuentoActivo: "Descuento activo",
     porcentaje: "Porcentaje",
     precioFinal: "PrecioFinal",
+    fechaRegistro: "Fecha registro",
+    unidadesVendidas: "UnidadesVendidas",
   };
 
   /**
@@ -278,6 +280,18 @@ const ProductsModule = (() => {
     );
     const stockNumber = parseStock(getField("stock"));
     const estadoTexto = getField("estado");
+    const isOutOfStock = stockNumber !== null && stockNumber <= 0;
+    const fechaRegistro = parseRegistrationDate(
+      getField("fechaRegistro") || getOptionalRawDate(record)
+    );
+    const isNew = isProductNew(fechaRegistro);
+    const rawSold = Number(getRawField("unidadesVendidas"));
+    const unidadesVendidas =
+      Number.isFinite(rawSold) && rawSold > 0 ? Math.floor(rawSold) : 0;
+    const lowStockThreshold =
+      (BABY_STORE_CONFIG.BADGES && BABY_STORE_CONFIG.BADGES.LOW_STOCK_THRESHOLD) || 3;
+    const isLowStock =
+      !isOutOfStock && stockNumber !== null && stockNumber > 0 && stockNumber <= lowStockThreshold;
 
     return {
       id: getField("id") || `prod-${index + 1}`,
@@ -291,6 +305,11 @@ const ProductsModule = (() => {
       hasDiscount: pricing.hasDiscount,
       descuentoActivo: pricing.hasDiscount,
       descuentoPorcentaje: pricing.descuentoPorcentaje,
+      fechaRegistro: fechaRegistro ? fechaRegistro.toISOString().slice(0, 10) : "",
+      isNew,
+      unidadesVendidas,
+      isBestSeller: false,
+      isLowStock,
       talla: getField("talla"),
       color: getField("color"),
       imagen: getField("imagen"),
@@ -298,9 +317,75 @@ const ProductsModule = (() => {
       stockTexto: getField("stock"),
       estado: estadoTexto,
       isActive: normalizeText(estadoTexto) === "disponible",
-      isOutOfStock: stockNumber !== null && stockNumber <= 0,
+      isOutOfStock,
       raw: record,
     };
+  }
+
+  function getOptionalRawDate(record) {
+    if (!record || typeof record !== "object") return "";
+    const candidates = ["Fecha registro", "Fecha de registro", "FechaRegistro", "Fecha"];
+    for (let i = 0; i < candidates.length; i += 1) {
+      const target = normalizeHeaderKey(candidates[i]);
+      const match = Object.keys(record).find((k) => normalizeHeaderKey(k) === target);
+      if (match && record[match] !== undefined && record[match] !== null) {
+        return String(record[match]).trim();
+      }
+    }
+    return "";
+  }
+
+  function parseRegistrationDate(rawDate) {
+    const str = String(rawDate || "").trim();
+    if (!str) return null;
+
+    const isoMatch = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (isoMatch) {
+      const d = new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+
+    const dmyMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (dmyMatch) {
+      const d = new Date(Number(dmyMatch[3]), Number(dmyMatch[2]) - 1, Number(dmyMatch[1]));
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+
+    const parsed = new Date(str);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  function isProductNew(regDate) {
+    if (!(regDate instanceof Date) || Number.isNaN(regDate.getTime())) return false;
+    const maxDays =
+      (BABY_STORE_CONFIG.BADGES && BABY_STORE_CONFIG.BADGES.NEW_PRODUCT_DAYS) || 15;
+    const diffMs = Date.now() - regDate.getTime();
+    const diffDays = diffMs / (1000 * 60 * 60 * 24);
+    return diffDays >= -1 && diffDays <= maxDays;
+  }
+
+  function markBestSellers(products) {
+    if (!Array.isArray(products) || products.length === 0) return;
+    products.forEach((p) => {
+      p.isBestSeller = false;
+    });
+
+    const withSales = products
+      .filter((p) => p.isActive && Number(p.unidadesVendidas) > 0)
+      .sort((a, b) => b.unidadesVendidas - a.unidadesVendidas);
+
+    if (withSales.length === 0) return;
+
+    const limit =
+      (BABY_STORE_CONFIG.BADGES && BABY_STORE_CONFIG.BADGES.BEST_SELLER_LIMIT) || 3;
+    const cutoffIndex = Math.min(limit, withSales.length) - 1;
+    const minSalesToQualify = withSales[cutoffIndex].unidadesVendidas;
+
+    withSales.forEach((p) => {
+      if (p.unidadesVendidas >= minSalesToQualify) {
+        p.isBestSeller = true;
+      }
+    });
   }
 
   /**
@@ -448,11 +533,34 @@ const ProductsModule = (() => {
       });
 
       media.append(img, categoryTag, favBtn);
-      if (product.hasDiscount && product.descuentoPorcentaje > 0) {
-        const offerTag = document.createElement("span");
-        offerTag.className = "product-offer-tag";
-        offerTag.textContent = `OFERTA -${Math.round(product.descuentoPorcentaje)}%`;
-        media.appendChild(offerTag);
+
+      const hasOfferBadge = product.hasDiscount && product.descuentoPorcentaje > 0;
+      if (hasOfferBadge || product.isNew || product.isBestSeller) {
+        const badgesWrap = document.createElement("div");
+        badgesWrap.className = "product-badges-bottom";
+
+        if (hasOfferBadge) {
+          const offerTag = document.createElement("span");
+          offerTag.className = "product-offer-tag";
+          offerTag.textContent = `OFERTA -${Math.round(product.descuentoPorcentaje)}%`;
+          badgesWrap.appendChild(offerTag);
+        }
+
+        if (product.isNew) {
+          const newTag = document.createElement("span");
+          newTag.className = "product-badge-new";
+          newTag.textContent = "NUEVO";
+          badgesWrap.appendChild(newTag);
+        }
+
+        if (product.isBestSeller) {
+          const bestTag = document.createElement("span");
+          bestTag.className = "product-badge-best";
+          bestTag.textContent = "MÁS VENDIDO";
+          badgesWrap.appendChild(bestTag);
+        }
+
+        media.appendChild(badgesWrap);
       }
 
       // Cuerpo
@@ -499,6 +607,14 @@ const ProductsModule = (() => {
         stockPill.textContent = "Disponible";
       }
       meta.appendChild(stockPill);
+
+      if (product.isLowStock) {
+        const lowStockPill = document.createElement("span");
+        lowStockPill.className = "meta-pill stock-low";
+        lowStockPill.textContent = "Últimas unidades";
+        meta.appendChild(lowStockPill);
+      }
+
       body.appendChild(meta);
 
       // Aviso explícito si el stock numérico es 0
@@ -553,11 +669,94 @@ const ProductsModule = (() => {
 
   let lightboxInitialized = false;
   let lightboxCloseTimer = null;
+  const LIGHTBOX_MIN_ZOOM = 1;
+  const LIGHTBOX_MAX_ZOOM = 4;
+  const LIGHTBOX_ZOOM_STEP = 0.5;
+  const lightboxState = {
+    scale: 1,
+    panX: 0,
+    panY: 0,
+    isDragging: false,
+    dragMoved: false,
+    startX: 0,
+    startY: 0,
+    basePanX: 0,
+    basePanY: 0,
+    pinchStartDist: 0,
+    pinchStartScale: 1,
+  };
+
+  function clampLightboxPan() {
+    const lightboxImg = document.getElementById("lightbox-img");
+    if (!lightboxImg || lightboxState.scale <= LIGHTBOX_MIN_ZOOM) {
+      lightboxState.panX = 0;
+      lightboxState.panY = 0;
+      return;
+    }
+    const maxX = Math.max(0, (lightboxImg.offsetWidth * (lightboxState.scale - 1)) / 2);
+    const maxY = Math.max(0, (lightboxImg.offsetHeight * (lightboxState.scale - 1)) / 2);
+    lightboxState.panX = Math.max(-maxX, Math.min(maxX, lightboxState.panX));
+    lightboxState.panY = Math.max(-maxY, Math.min(maxY, lightboxState.panY));
+  }
+
+  function applyLightboxTransform() {
+    const lightboxImg = document.getElementById("lightbox-img");
+    const stage = document.getElementById("lightbox-stage");
+    const zoomLabel = document.getElementById("lightbox-zoom-level");
+    const zoomInBtn = document.getElementById("lightbox-zoom-in-btn");
+    const zoomOutBtn = document.getElementById("lightbox-zoom-out-btn");
+    const zoomResetBtn = document.getElementById("lightbox-zoom-reset-btn");
+
+    clampLightboxPan();
+
+    if (lightboxImg) {
+      lightboxImg.style.transform = `translate3d(${lightboxState.panX}px, ${lightboxState.panY}px, 0) scale(${lightboxState.scale})`;
+    }
+    if (stage) {
+      stage.classList.toggle("is-zoomed", lightboxState.scale > LIGHTBOX_MIN_ZOOM);
+      stage.classList.toggle("is-dragging", lightboxState.isDragging);
+    }
+    if (zoomLabel) {
+      zoomLabel.textContent = `${Math.round(lightboxState.scale * 100)}%`;
+    }
+    if (zoomOutBtn) {
+      zoomOutBtn.disabled = lightboxState.scale <= LIGHTBOX_MIN_ZOOM;
+    }
+    if (zoomResetBtn) {
+      zoomResetBtn.disabled = lightboxState.scale <= LIGHTBOX_MIN_ZOOM;
+    }
+    if (zoomInBtn) {
+      zoomInBtn.disabled = lightboxState.scale >= LIGHTBOX_MAX_ZOOM;
+    }
+  }
+
+  function setLightboxZoom(nextScale) {
+    const clamped = Math.max(
+      LIGHTBOX_MIN_ZOOM,
+      Math.min(LIGHTBOX_MAX_ZOOM, Math.round(nextScale * 100) / 100)
+    );
+    lightboxState.scale = clamped;
+    applyLightboxTransform();
+  }
+
+  function resetLightboxZoom() {
+    lightboxState.scale = LIGHTBOX_MIN_ZOOM;
+    lightboxState.panX = 0;
+    lightboxState.panY = 0;
+    lightboxState.isDragging = false;
+    lightboxState.dragMoved = false;
+    lightboxState.pinchStartDist = 0;
+    applyLightboxTransform();
+  }
 
   function initImageLightbox() {
     if (lightboxInitialized) return;
     const lightbox = document.getElementById("image-lightbox");
     const closeBtn = document.getElementById("lightbox-close-btn");
+    const stage = document.getElementById("lightbox-stage");
+    const zoomInBtn = document.getElementById("lightbox-zoom-in-btn");
+    const zoomOutBtn = document.getElementById("lightbox-zoom-out-btn");
+    const zoomResetBtn = document.getElementById("lightbox-zoom-reset-btn");
     if (!lightbox) return;
 
     if (lightbox.parentElement !== document.body) {
@@ -569,10 +768,143 @@ const ProductsModule = (() => {
     if (closeBtn) {
       closeBtn.addEventListener("click", closeImageLightbox);
     }
+    if (zoomInBtn) {
+      zoomInBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        setLightboxZoom(lightboxState.scale + LIGHTBOX_ZOOM_STEP);
+      });
+    }
+    if (zoomOutBtn) {
+      zoomOutBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        setLightboxZoom(lightboxState.scale - LIGHTBOX_ZOOM_STEP);
+      });
+    }
+    if (zoomResetBtn) {
+      zoomResetBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        resetLightboxZoom();
+      });
+    }
+
+    lightbox.addEventListener(
+      "wheel",
+      (event) => {
+        if (lightbox.hidden) return;
+        event.preventDefault();
+        const delta = event.deltaY < 0 ? 0.25 : -0.25;
+        setLightboxZoom(lightboxState.scale + delta);
+      },
+      { passive: false }
+    );
+
+    if (stage) {
+      stage.addEventListener("mousedown", (event) => {
+        if (lightboxState.scale <= LIGHTBOX_MIN_ZOOM || event.button !== 0) return;
+        event.preventDefault();
+        lightboxState.isDragging = true;
+        lightboxState.dragMoved = false;
+        lightboxState.startX = event.clientX;
+        lightboxState.startY = event.clientY;
+        lightboxState.basePanX = lightboxState.panX;
+        lightboxState.basePanY = lightboxState.panY;
+        applyLightboxTransform();
+      });
+
+      window.addEventListener("mousemove", (event) => {
+        if (!lightboxState.isDragging) return;
+        const dx = event.clientX - lightboxState.startX;
+        const dy = event.clientY - lightboxState.startY;
+        if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+          lightboxState.dragMoved = true;
+        }
+        lightboxState.panX = lightboxState.basePanX + dx;
+        lightboxState.panY = lightboxState.basePanY + dy;
+        applyLightboxTransform();
+      });
+
+      window.addEventListener("mouseup", () => {
+        if (!lightboxState.isDragging) return;
+        lightboxState.isDragging = false;
+        applyLightboxTransform();
+      });
+
+      stage.addEventListener(
+        "touchstart",
+        (event) => {
+          if (event.touches.length === 2) {
+            event.preventDefault();
+            const t1 = event.touches[0];
+            const t2 = event.touches[1];
+            lightboxState.pinchStartDist = Math.hypot(
+              t2.clientX - t1.clientX,
+              t2.clientY - t1.clientY
+            );
+            lightboxState.pinchStartScale = lightboxState.scale;
+            lightboxState.isDragging = false;
+          } else if (
+            event.touches.length === 1 &&
+            lightboxState.scale > LIGHTBOX_MIN_ZOOM
+          ) {
+            lightboxState.isDragging = true;
+            lightboxState.dragMoved = false;
+            lightboxState.startX = event.touches[0].clientX;
+            lightboxState.startY = event.touches[0].clientY;
+            lightboxState.basePanX = lightboxState.panX;
+            lightboxState.basePanY = lightboxState.panY;
+          }
+        },
+        { passive: false }
+      );
+
+      stage.addEventListener(
+        "touchmove",
+        (event) => {
+          if (event.touches.length === 2 && lightboxState.pinchStartDist > 0) {
+            event.preventDefault();
+            const t1 = event.touches[0];
+            const t2 = event.touches[1];
+            const currentDist = Math.hypot(
+              t2.clientX - t1.clientX,
+              t2.clientY - t1.clientY
+            );
+            const ratio = currentDist / lightboxState.pinchStartDist;
+            setLightboxZoom(lightboxState.pinchStartScale * ratio);
+          } else if (
+            event.touches.length === 1 &&
+            lightboxState.isDragging &&
+            lightboxState.scale > LIGHTBOX_MIN_ZOOM
+          ) {
+            event.preventDefault();
+            const dx = event.touches[0].clientX - lightboxState.startX;
+            const dy = event.touches[0].clientY - lightboxState.startY;
+            if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+              lightboxState.dragMoved = true;
+            }
+            lightboxState.panX = lightboxState.basePanX + dx;
+            lightboxState.panY = lightboxState.basePanY + dy;
+            applyLightboxTransform();
+          }
+        },
+        { passive: false }
+      );
+
+      stage.addEventListener("touchend", () => {
+        lightboxState.isDragging = false;
+        if (lightboxState.pinchStartDist > 0) {
+          lightboxState.pinchStartDist = 0;
+        }
+      });
+    }
 
     lightbox.addEventListener("click", (event) => {
+      if (lightboxState.dragMoved) {
+        lightboxState.dragMoved = false;
+        return;
+      }
       if (
         !event.target.closest(".image-lightbox-img") &&
+        !event.target.closest(".image-lightbox-toolbar") &&
         !event.target.closest(".image-lightbox-caption")
       ) {
         closeImageLightbox();
@@ -594,6 +926,7 @@ const ProductsModule = (() => {
     if (!lightbox || !lightboxImg) return;
 
     initImageLightbox();
+    resetLightboxZoom();
 
     if (lightboxCloseTimer) {
       clearTimeout(lightboxCloseTimer);
@@ -625,6 +958,7 @@ const ProductsModule = (() => {
     const lightboxImg = document.getElementById("lightbox-img");
     if (!lightbox || lightbox.hidden) return;
 
+    resetLightboxZoom();
     lightbox.classList.remove("is-open");
     lightbox.setAttribute("aria-hidden", "true");
     document.body.classList.remove("lightbox-open");
@@ -641,6 +975,7 @@ const ProductsModule = (() => {
   return {
     detectColumnMapping,
     mapRecordToProduct,
+    markBestSellers,
     filterActiveProducts,
     filterProducts,
     formatCurrency,

@@ -223,12 +223,20 @@
       >
         &times;
       </button>
-      <img
-        id="lightbox-img"
-        class="image-lightbox-img"
-        src=""
-        alt=""
-      >
+      <div id="lightbox-stage" class="image-lightbox-stage">
+        <img
+          id="lightbox-img"
+          class="image-lightbox-img"
+          src=""
+          alt=""
+        >
+      </div>
+      <div class="image-lightbox-toolbar" role="group" aria-label="Controles de zoom">
+        <button type="button" id="lightbox-zoom-out-btn" class="image-lightbox-zoom-btn" aria-label="Alejar imagen">−</button>
+        <span id="lightbox-zoom-level" class="image-lightbox-zoom-level">100%</span>
+        <button type="button" id="lightbox-zoom-in-btn" class="image-lightbox-zoom-btn" aria-label="Acercar imagen">+</button>
+        <button type="button" id="lightbox-zoom-reset-btn" class="image-lightbox-zoom-reset">Restablecer</button>
+      </div>
       <p id="lightbox-caption" class="image-lightbox-caption"></p>
     </div>
   </div>
@@ -249,10 +257,28 @@
     </div>
 
     <div class="cart-drawer-footer">
+      <div class="cart-delivery-box" aria-label="Calculadora de delivery">
+        <p class="cart-delivery-title">Calculadora de delivery</p>
+        <div class="cart-delivery-fields">
+          <select id="delivery-department" class="cart-delivery-select" aria-label="Departamento">
+            <option value="">Departamento</option>
+          </select>
+          <select id="delivery-province" class="cart-delivery-select" aria-label="Provincia" disabled>
+            <option value="">Provincia</option>
+          </select>
+          <select id="delivery-district" class="cart-delivery-select" aria-label="Distrito" disabled>
+            <option value="">Distrito</option>
+          </select>
+        </div>
+      </div>
       <div class="cart-summary-rows">
         <div class="cart-summary-row">
-          <span>Subtotal</span>
+          <span>Subtotal productos</span>
           <span id="cart-subtotal">S/ 0.00</span>
+        </div>
+        <div class="cart-summary-row">
+          <span>Delivery</span>
+          <span id="cart-delivery">Selecciona ubicación</span>
         </div>
         <div class="cart-total-row">
           <span>Total de compra</span>
@@ -272,12 +298,12 @@
   </aside>
 
   <!-- Scripts de la aplicación -->
-  <script src="js/config.js?v=20261201"></script>
+  <script src="js/config.js?v=20261204"></script>
   <script src="js/sheets.js?v=20261201"></script>
   <script src="js/inventory-api.js?v=20261201"></script>
   <script src="js/products.js?v=20261204"></script>
   <script src="js/favorites.js?v=20261201"></script>
-  <script src="js/cart.js?v=20261201"></script>
-  <script src="js/app.js?v=20261201"></script>
+  <script src="js/cart.js?v=20261204"></script>
+  <script src="js/app.js?v=20261204"></script>
 </body>
 </html>
