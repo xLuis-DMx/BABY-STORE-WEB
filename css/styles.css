@@ -882,11 +882,13 @@ body.lightbox-open {
 .image-lightbox {
   position: fixed;
   inset: 0;
-  z-index: 1200;
+  width: 100vw;
+  height: 100vh;
+  z-index: 9999;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1.25rem;
+  padding: 1.5rem;
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.22s ease, visibility 0.22s ease;
@@ -902,8 +904,10 @@ body.lightbox-open {
 }
 
 .image-lightbox-backdrop {
-  position: absolute;
+  position: fixed;
   inset: 0;
+  width: 100vw;
+  height: 100vh;
   background-color: rgba(18, 16, 28, 0.84);
   backdrop-filter: blur(4px);
 }
@@ -915,8 +919,9 @@ body.lightbox-open {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  max-width: min(94vw, 960px);
-  max-height: 92vh;
+  max-width: min(92vw, 960px);
+  max-height: 90vh;
+  margin: auto;
   transform: scale(0.95);
   transition: transform 0.22s ease;
 }
@@ -941,6 +946,7 @@ body.lightbox-open {
   position: absolute;
   top: -0.75rem;
   right: -0.75rem;
+  z-index: 2;
   width: 40px;
   height: 40px;
   border-radius: 50%;

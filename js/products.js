@@ -560,6 +560,10 @@ const ProductsModule = (() => {
     const closeBtn = document.getElementById("lightbox-close-btn");
     if (!lightbox) return;
 
+    if (lightbox.parentElement !== document.body) {
+      document.body.appendChild(lightbox);
+    }
+
     lightboxInitialized = true;
 
     if (closeBtn) {
