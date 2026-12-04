@@ -18,12 +18,22 @@ const CartModule = (() => {
           department: String(parsed.department || ""),
           province: String(parsed.province || ""),
           district: String(parsed.district || ""),
+          customDepartment: String(parsed.customDepartment || ""),
+          customProvince: String(parsed.customProvince || ""),
+          customDistrict: String(parsed.customDistrict || ""),
         };
       }
     } catch {
       // Ignorar si localStorage no está disponible
     }
-    return { department: "", province: "", district: "" };
+    return {
+      department: "",
+      province: "",
+      district: "",
+      customDepartment: "",
+      customProvince: "",
+      customDistrict: "",
+    };
   }
 
   function saveDeliveryToStorage() {
@@ -44,12 +54,34 @@ const CartModule = (() => {
   }
 
   function getSelectedDeliveryInfo() {
-    const { department, province, district } = deliverySelection;
-    if (!department || !province || !district) {
+    const {
+      department,
+      province,
+      district,
+      customDepartment,
+      customProvince,
+      customDistrict,
+    } = deliverySelection;
+
+    const isCustomDept = department === "Otro departamento";
+    const isCustomProv = isCustomDept || province === "Otra provincia";
+    const isCustomDist = isCustomProv || district === "Otro distrito";
+
+    const effectiveDepartment = isCustomDept
+      ? String(customDepartment || "").trim()
+      : department;
+    const effectiveProvince = isCustomProv
+      ? String(customProvince || "").trim()
+      : province;
+    const effectiveDistrict = isCustomDist
+      ? String(customDistrict || "").trim()
+      : district;
+
+    if (!effectiveDepartment || !effectiveProvince || !effectiveDistrict) {
       return {
-        department,
-        province,
-        district,
+        department: effectiveDepartment,
+        province: effectiveProvince,
+        district: effectiveDistrict,
         isComplete: false,
         hasTariff: false,
         cost: 0,
@@ -57,24 +89,26 @@ const CartModule = (() => {
       };
     }
 
-    const locations = getDeliveryLocations();
-    const rate = locations[department]?.[province]?.[district];
-    if (typeof rate === "number" && Number.isFinite(rate) && rate >= 0) {
-      return {
-        department,
-        province,
-        district,
-        isComplete: true,
-        hasTariff: true,
-        cost: rate,
-        label: ProductsModule.formatCurrency(rate),
-      };
+    if (!isCustomDept && !isCustomProv && !isCustomDist) {
+      const locations = getDeliveryLocations();
+      const rate = locations[department]?.[province]?.[district];
+      if (typeof rate === "number" && Number.isFinite(rate) && rate >= 0) {
+        return {
+          department: effectiveDepartment,
+          province: effectiveProvince,
+          district: effectiveDistrict,
+          isComplete: true,
+          hasTariff: true,
+          cost: rate,
+          label: ProductsModule.formatCurrency(rate),
+        };
+      }
     }
 
     return {
-      department,
-      province,
-      district,
+      department: effectiveDepartment,
+      province: effectiveProvince,
+      district: effectiveDistrict,
       isComplete: true,
       hasTariff: false,
       cost: 0,
@@ -677,15 +711,49 @@ const CartModule = (() => {
     const deptEl = document.getElementById("delivery-department");
     const provEl = document.getElementById("delivery-province");
     const distEl = document.getElementById("delivery-district");
+    const customBox = document.getElementById("delivery-custom-fields");
+    const customDeptEl = document.getElementById("delivery-department-custom");
+    const customProvEl = document.getElementById("delivery-province-custom");
+    const customDistEl = document.getElementById("delivery-district-custom");
     if (!deptEl || !provEl || !distEl) return;
 
     const locations = getDeliveryLocations();
     const deptKeys = Object.keys(locations);
 
+    const syncCustomInputs = () => {
+      const showDept = deliverySelection.department === "Otro departamento";
+      const showProv = showDept || deliverySelection.province === "Otra provincia";
+      const showDist = showProv || deliverySelection.district === "Otro distrito";
+
+      if (customDeptEl) {
+        customDeptEl.hidden = !showDept;
+        if (customDeptEl.value !== deliverySelection.customDepartment) {
+          customDeptEl.value = deliverySelection.customDepartment;
+        }
+      }
+      if (customProvEl) {
+        customProvEl.hidden = !showProv;
+        if (customProvEl.value !== deliverySelection.customProvince) {
+          customProvEl.value = deliverySelection.customProvince;
+        }
+      }
+      if (customDistEl) {
+        customDistEl.hidden = !showDist;
+        if (customDistEl.value !== deliverySelection.customDistrict) {
+          customDistEl.value = deliverySelection.customDistrict;
+        }
+      }
+      if (customBox) {
+        customBox.hidden = !showDept && !showProv && !showDist;
+      }
+    };
+
     const syncProvincesAndDistricts = () => {
       const provMap = locations[deliverySelection.department] || {};
       const provKeys = Object.keys(provMap);
-      if (!provKeys.includes(deliverySelection.province)) {
+      if (deliverySelection.department === "Otro departamento" && provKeys.includes("Otra provincia")) {
+        deliverySelection.province = "Otra provincia";
+      } else if (!provKeys.includes(deliverySelection.province)) {
         deliverySelection.province = "";
       }
       populateSelectOptions(
@@ -697,7 +765,13 @@ const CartModule = (() => {
 
       const distMap = provMap[deliverySelection.province] || {};
       const distKeys = Object.keys(distMap);
-      if (!distKeys.includes(deliverySelection.district)) {
+      if (
+        (deliverySelection.department === "Otro departamento" ||
+          deliverySelection.province === "Otra provincia") &&
+        distKeys.includes("Otro distrito")
+      ) {
+        deliverySelection.district = "Otro distrito";
+      } else if (!distKeys.includes(deliverySelection.district)) {
         deliverySelection.district = "";
       }
       populateSelectOptions(
@@ -706,6 +780,8 @@ const CartModule = (() => {
         distKeys,
         deliverySelection.district
       );
+
+      syncCustomInputs();
     };
 
     if (!deptKeys.includes(deliverySelection.department)) {
@@ -723,6 +799,9 @@ const CartModule = (() => {
       deliverySelection.department = deptEl.value;
       deliverySelection.province = "";
       deliverySelection.district = "";
+      if (deliverySelection.department !== "Otro departamento") {
+        deliverySelection.customDepartment = "";
+      }
       syncProvincesAndDistricts();
       saveDeliveryToStorage();
       render();
@@ -731,6 +810,9 @@ const CartModule = (() => {
     provEl.addEventListener("change", () => {
       deliverySelection.province = provEl.value;
       deliverySelection.district = "";
+      if (deliverySelection.province !== "Otra provincia") {
+        deliverySelection.customProvince = "";
+      }
       syncProvincesAndDistricts();
       saveDeliveryToStorage();
       render();
@@ -738,6 +820,28 @@ const CartModule = (() => {
 
     distEl.addEventListener("change", () => {
       deliverySelection.district = distEl.value;
+      if (deliverySelection.district !== "Otro distrito") {
+        deliverySelection.customDistrict = "";
+      }
+      syncCustomInputs();
+      saveDeliveryToStorage();
+      render();
+    });
+
+    customDeptEl?.addEventListener("input", () => {
+      deliverySelection.customDepartment = customDeptEl.value;
+      saveDeliveryToStorage();
+      render();
+    });
+
+    customProvEl?.addEventListener("input", () => {
+      deliverySelection.customProvince = customProvEl.value;
+      saveDeliveryToStorage();
+      render();
+    });
+
+    customDistEl?.addEventListener("input", () => {
+      deliverySelection.customDistrict = customDistEl.value;
       saveDeliveryToStorage();
       render();
     });

@@ -1390,6 +1390,28 @@ body.lightbox-open {
   cursor: not-allowed;
 }
 
+.cart-delivery-custom-fields {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+}
+
+.cart-delivery-input {
+  width: 100%;
+  padding: 0.42rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.cart-delivery-input:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
 @media (max-width: 480px) {
   .cart-delivery-fields {
     grid-template-columns: 1fr;

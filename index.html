@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Quicksand:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261204b">
+  <link rel="stylesheet" href="css/styles.css?v=20261204c">
 </head>
 <body>
   <!-- Encabezado principal -->
@@ -270,6 +270,35 @@
             <option value="">Distrito</option>
           </select>
         </div>
+        <div id="delivery-custom-fields" class="cart-delivery-custom-fields" hidden>
+          <input
+            type="text"
+            id="delivery-department-custom"
+            class="cart-delivery-input"
+            placeholder="Escribe tu departamento"
+            aria-label="Escribir departamento"
+            maxlength="80"
+            hidden
+          >
+          <input
+            type="text"
+            id="delivery-province-custom"
+            class="cart-delivery-input"
+            placeholder="Escribe tu provincia"
+            aria-label="Escribir provincia"
+            maxlength="80"
+            hidden
+          >
+          <input
+            type="text"
+            id="delivery-district-custom"
+            class="cart-delivery-input"
+            placeholder="Escribe tu distrito"
+            aria-label="Escribir distrito"
+            maxlength="80"
+            hidden
+          >
+        </div>
       </div>
       <div class="cart-summary-rows">
         <div class="cart-summary-row">
@@ -298,12 +327,12 @@
   </aside>
 
   <!-- Scripts de la aplicación -->
-  <script src="js/config.js?v=20261204b"></script>
+  <script src="js/config.js?v=20261204c"></script>
   <script src="js/sheets.js?v=20261201"></script>
   <script src="js/inventory-api.js?v=20261201"></script>
   <script src="js/products.js?v=20261204b"></script>
   <script src="js/favorites.js?v=20261201"></script>
-  <script src="js/cart.js?v=20261204b"></script>
+  <script src="js/cart.js?v=20261204c"></script>
   <script src="js/app.js?v=20261204b"></script>
 </body>
 </html>
