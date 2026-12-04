@@ -42,6 +42,7 @@ const BABY_STORE_CONFIG = Object.freeze({
           "Cacatachi": 5.0,
           "Tarapoto": 5.0,
           "La Banda de Shilcayo": 5.0,
+          "Morales": 5.0,
           "Lamas": 5.0,
           "Otro distrito": null,
         },
