@@ -124,48 +124,54 @@ const HomeModule = (() => {
   }
 
   /**
-   * Construye la información de cobertura leyendo exclusivamente BABY_STORE_CONFIG.DELIVERY.LOCATIONS.
-   * Todas las ubicaciones se muestran como "Sujeto a coordinación".
+   * Construye la información de modalidades de entrega leyendo exclusivamente BABY_STORE_CONFIG.DELIVERY.
    */
   function renderDeliveryInfo() {
     const listEl = document.getElementById("home-delivery-zones");
-    if (!listEl || typeof BABY_STORE_CONFIG === "undefined") return;
+    if (!listEl || typeof BABY_STORE_CONFIG === "undefined" || !BABY_STORE_CONFIG.DELIVERY) {
+      return;
+    }
 
-    const locations = BABY_STORE_CONFIG.DELIVERY?.LOCATIONS || {};
-    const coverageZones = [];
-
-    Object.entries(locations).forEach(([department, provinces]) => {
-      if (department === "Otro departamento" || !provinces || typeof provinces !== "object") {
-        return;
-      }
-      Object.entries(provinces).forEach(([province, districts]) => {
-        if (province === "Otra provincia" || !districts || typeof districts !== "object") {
-          return;
-        }
-        const namedDistricts = Object.keys(districts).filter(
-          (district) => district !== "Otro distrito"
-        );
-        if (namedDistricts.length > 0) {
-          coverageZones.push({
-            region: department === province ? department : `${department} — ${province}`,
-            districts: namedDistricts,
-          });
-        }
-      });
-    });
-
+    const { LOCAL, NATIONAL } = BABY_STORE_CONFIG.DELIVERY;
     listEl.innerHTML = "";
     const fragment = document.createDocumentFragment();
 
-    coverageZones.forEach((zone) => {
-      const card = document.createElement("div");
-      card.className = "home-delivery-zone";
+    if (LOCAL) {
+      const localCard = document.createElement("div");
+      localCard.className = "home-delivery-zone";
 
       const head = document.createElement("div");
       head.className = "home-delivery-zone-head";
 
       const title = document.createElement("strong");
-      title.textContent = zone.region;
+      title.textContent = LOCAL.LABEL;
+
+      const price = document.createElement("span");
+      price.className = "home-delivery-price";
+      price.textContent =
+        typeof ProductsModule !== "undefined"
+          ? ProductsModule.formatCurrency(LOCAL.FEE)
+          : `S/ ${Number(LOCAL.FEE).toFixed(2)}`;
+
+      head.append(title, price);
+
+      const districtsP = document.createElement("p");
+      districtsP.className = "home-delivery-districts";
+      districtsP.textContent = `${LOCAL.DISTRICTS.join(" · ")}. ${LOCAL.NOTE}.`;
+
+      localCard.append(head, districtsP);
+      fragment.appendChild(localCard);
+    }
+
+    if (NATIONAL) {
+      const natCard = document.createElement("div");
+      natCard.className = "home-delivery-zone is-other";
+
+      const head = document.createElement("div");
+      head.className = "home-delivery-zone-head";
+
+      const title = document.createElement("strong");
+      title.textContent = NATIONAL.LABEL;
 
       const badge = document.createElement("span");
       badge.className = "home-delivery-pending";
@@ -173,36 +179,13 @@ const HomeModule = (() => {
 
       head.append(title, badge);
 
-      const districtsP = document.createElement("p");
-      districtsP.className = "home-delivery-districts";
-      districtsP.textContent = zone.districts.join(" · ");
+      const desc = document.createElement("p");
+      desc.className = "home-delivery-districts";
+      desc.textContent = NATIONAL.NOTE;
 
-      card.append(head, districtsP);
-      fragment.appendChild(card);
-    });
-
-    const otherCard = document.createElement("div");
-    otherCard.className = "home-delivery-zone is-other";
-
-    const otherHead = document.createElement("div");
-    otherHead.className = "home-delivery-zone-head";
-
-    const otherTitle = document.createElement("strong");
-    otherTitle.textContent = "Otras ubicaciones";
-
-    const otherBadge = document.createElement("span");
-    otherBadge.className = "home-delivery-pending";
-    otherBadge.textContent = "Sujeto a coordinación";
-
-    otherHead.append(otherTitle, otherBadge);
-
-    const otherDesc = document.createElement("p");
-    otherDesc.className = "home-delivery-districts";
-    otherDesc.textContent =
-      "Otros distritos, provincias o departamentos se coordinan directamente al enviar tu pedido por WhatsApp.";
-
-    otherCard.append(otherHead, otherDesc);
-    fragment.appendChild(otherCard);
+      natCard.append(head, desc);
+      fragment.appendChild(natCard);
+    }
 
     listEl.appendChild(fragment);
   }

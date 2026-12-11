@@ -1032,16 +1032,36 @@ const ProductsModule = (() => {
     addAttr("Disponibilidad", stockText);
     infoCol.appendChild(attrsList);
 
-    // 2.6 Información de delivery
+    // 2.6 Información de modalidades de entrega (desde BABY_STORE_CONFIG.DELIVERY)
     const deliveryBox = document.createElement("div");
     deliveryBox.className = "product-detail-delivery";
-    const deliveryLabel = document.createElement("span");
-    deliveryLabel.className = "product-detail-delivery-label";
-    deliveryLabel.textContent = "Delivery";
-    const deliveryValue = document.createElement("span");
-    deliveryValue.className = "product-detail-delivery-value";
-    deliveryValue.textContent = "Costo sujeto a coordinación";
-    deliveryBox.append(deliveryLabel, deliveryValue);
+
+    const localCfg = BABY_STORE_CONFIG.DELIVERY?.LOCAL;
+    const natCfg = BABY_STORE_CONFIG.DELIVERY?.NATIONAL;
+
+    const localLine = document.createElement("div");
+    localLine.className = "product-detail-delivery-row";
+    const localLabel = document.createElement("span");
+    localLabel.className = "product-detail-delivery-label";
+    localLabel.textContent = localCfg ? localCfg.LABEL : "Delivery local";
+    const localVal = document.createElement("span");
+    localVal.className = "product-detail-delivery-value";
+    localVal.textContent = localCfg
+      ? `${formatCurrency(localCfg.FEE)} (${localCfg.DISTRICTS.join(", ")})`
+      : "S/ 5.00";
+    localLine.append(localLabel, localVal);
+
+    const natLine = document.createElement("div");
+    natLine.className = "product-detail-delivery-row";
+    const natLabel = document.createElement("span");
+    natLabel.className = "product-detail-delivery-label";
+    natLabel.textContent = natCfg ? natCfg.LABEL : "Envío nacional";
+    const natVal = document.createElement("span");
+    natVal.className = "product-detail-delivery-value";
+    natVal.textContent = "Resto del Perú · Sujeto a coordinación";
+    natLine.append(natLabel, natVal);
+
+    deliveryBox.append(localLine, natLine);
     infoCol.appendChild(deliveryBox);
 
     bodyGrid.append(mediaCol, infoCol);

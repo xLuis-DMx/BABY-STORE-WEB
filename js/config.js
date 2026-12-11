@@ -36,26 +36,18 @@ const BABY_STORE_CONFIG = Object.freeze({
     BEST_SELLER_LIMIT: 3,
   },
   DELIVERY: {
-    // Todas las ubicaciones tienen costo de envío sujeto a coordinación por WhatsApp (null).
-    LOCATIONS: {
-      "San Martín": {
-        "San Martín": {
-          "Cacatachi": null,
-          "Tarapoto": null,
-          "La Banda de Shilcayo": null,
-          "Morales": null,
-          "Lamas": null,
-          "Otro distrito": null,
-        },
-        "Otra provincia": {
-          "Otro distrito": null,
-        },
-      },
-      "Otro departamento": {
-        "Otra provincia": {
-          "Otro distrito": null,
-        },
-      },
+    LOCAL: {
+      ID: "local",
+      LABEL: "Delivery local",
+      FEE: 5.0,
+      DISTRICTS: ["Cacatachi", "La Banda de Shilcayo", "Morales", "Tarapoto"],
+      NOTE: "Tarifa fija de S/ 5.00 por pedido",
+    },
+    NATIONAL: {
+      ID: "national",
+      LABEL: "Envío nacional",
+      FEE: null,
+      NOTE: "Envíos a todo el Perú. Coordinaremos el destino, costo y condiciones del envío directamente por WhatsApp.",
     },
   },
 });
