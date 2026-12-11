@@ -132,7 +132,7 @@ const CheckoutModule = (() => {
    */
   function buildOrderWhatsAppUrl(orderId, customer, verifiedItems, verifiedTotal) {
     const lines = [
-      `Hola BABY STORE, envío mi pedido *${orderId}* (Estado: PENDIENTE):`,
+      `Hola ABI STORE, envío mi pedido *${orderId}* (Estado: PENDIENTE):`,
       "",
       `*Cliente:* ${customer.nombre}`,
       `*WhatsApp:* ${customer.whatsapp}`,

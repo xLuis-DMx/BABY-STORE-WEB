@@ -81,7 +81,7 @@
         try {
           dataResult = await InventoryApi.fetchLiveProducts();
         } catch (apiError) {
-          console.warn("BABY STORE: Fallback a CSV por error en Apps Script:", apiError);
+          console.warn("ABI STORE: Fallback a CSV por error en Apps Script:", apiError);
           dataResult = await SheetsService.fetchProductsCSV(
             BABY_STORE_CONFIG.SHEETS_CSV_URL,
             options
@@ -105,7 +105,7 @@
 
       if (headers.length > 0 && !headerCheck.valid) {
         console.warn(
-          "BABY-STORE-WEB: Faltan columnas esperadas en Google Sheets:",
+          "ABI STORE: Faltan columnas esperadas en Google Sheets:",
           headerCheck.missing
         );
       }
