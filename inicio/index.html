@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="es" data-base-path="../">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="ABI STORE — Moda infantil para niños, niñas y prendas unisex. Pequeños estilos, grandes sonrisas.">
+  <title>ABI STORE | Moda Infantil</title>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ABI STORE">
+  <meta property="og:title" content="ABI STORE | Moda Infantil">
+  <meta property="og:description" content="Pequeños estilos, grandes sonrisas. Encuentra el look perfecto para cada aventura.">
+  <meta property="og:image" content="../logo/logobabystore1.jpeg">
+  <link rel="icon" type="image/jpeg" href="../logo/logobabystore1.jpeg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Quicksand:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/styles.css?v=20261211f">
+</head>
+<body>
+  <!-- Encabezado compacto Mobile First (preservado) -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <!-- Fila 1: Marca + Redes sociales -->
+      <div class="header-top-row">
+        <a href="../inicio/" class="brand" aria-label="Inicio ABI STORE">
+          <img src="../logo/logobabystore1.jpeg" alt="Logo ABI STORE" class="brand-logo" width="38" height="38">
+          <div class="brand-text">
+            <span class="brand-name">ABI STORE</span>
+            <span class="brand-tagline">Moda Infantil</span>
+          </div>
+        </a>
+
+        <div class="header-social" aria-label="Redes sociales oficiales">
+          <div class="social-links">
+            <a
+              href="https://web.facebook.com/rosaelsa.delgadomedina.7"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="social-link social-facebook"
+              aria-label="Síguenos en Facebook"
+              title="Facebook"
+            >
+              <span class="social-icon-wrap">
+                <svg class="social-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M22.675 0H1.325C.593 0 0 .593 0 1.325v21.351C0 23.407.593 24 1.325 24H12.82v-9.294H9.692v-3.622h3.128V8.413c0-3.1 1.893-4.788 4.659-4.788 1.325 0 2.463.099 2.795.143v3.24l-1.918.001c-1.504 0-1.795.715-1.795 1.763v2.313h3.587l-.467 3.622h-3.12V24h6.116c.73 0 1.323-.593 1.323-1.325V1.325C24 .593 23.407 0 22.675 0z"/>
+                </svg>
+              </span>
+            </a>
+
+            <a
+              href="https://www.tiktok.com/@elsadelgado.6"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="social-link social-tiktok"
+              aria-label="Síguenos en TikTok"
+              title="TikTok"
+            >
+              <span class="social-icon-wrap">
+                <svg class="social-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.27 6.27 0 0 0-.79-.05 6.34 6.34 0 0 0-6.34 6.34 6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.33-6.34V8.69a8.18 8.18 0 0 0 4.78 1.52V6.74a4.85 4.85 0 0 1-1.01-.05z"/>
+                </svg>
+              </span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Fila 2: Buscador + Carrito -->
+      <div class="header-search-row">
+        <form id="header-search-form" class="search-box" role="search">
+          <label for="search-input" class="sr-only">Buscar productos</label>
+          <input
+            type="search"
+            id="search-input"
+            class="search-input"
+            placeholder="Buscar producto por nombre..."
+            autocomplete="off"
+          >
+          <button type="submit" class="search-submit-btn" aria-label="Buscar en catálogo">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <path d="m21 21-4.3-4.3"/>
+            </svg>
+          </button>
+        </form>
+
+        <button
+          type="button"
+          id="cart-toggle-btn"
+          class="cart-button"
+          aria-label="Abrir carrito de compras"
+          aria-expanded="false"
+          aria-controls="cart-drawer"
+        >
+          <svg class="icon-cart" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M6 6H21L19 14H8L6 6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M6 6L5 3H2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="9.5" cy="18.5" r="1.5" fill="currentColor"/>
+            <circle cx="17.5" cy="18.5" r="1.5" fill="currentColor"/>
+          </svg>
+          <span class="cart-label">Carrito</span>
+          <span id="cart-count" class="cart-badge">0</span>
+        </button>
+      </div>
+
+      <!-- Fila 3: Navegación principal -->
+      <nav class="main-nav" aria-label="Navegación principal">
+        <a href="../inicio/" class="nav-link is-active" aria-current="page">
+          <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+            <polyline points="9 22 9 12 15 12 15 22"/>
+          </svg>
+          <span>Inicio</span>
+        </a>
+        <a href="../catalogo/" class="nav-link">
+          <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1"/>
+            <rect x="14" y="3" width="7" height="7" rx="1"/>
+            <rect x="3" y="14" width="7" height="7" rx="1"/>
+            <rect x="14" y="14" width="7" height="7" rx="1"/>
+          </svg>
+          <span>Catálogo</span>
+        </a>
+        <a href="../favoritos/" class="nav-link nav-link-fav">
+          <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+          </svg>
+          <span>Favoritos</span>
+          <span id="favorites-count" class="nav-badge">0</span>
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="home-page" class="home-main">
+    <!-- 1. Banner Principal Comercial -->
+    <section class="home-hero" aria-label="Bienvenida ABI STORE">
+      <div class="container">
+        <div class="home-hero-card">
+          <div class="home-hero-collage" aria-hidden="true">
+            <div class="home-hero-photo is-main">
+              <img src="../assets/img/conjunto-lazo-denim.jpg" alt="Prenda infantil ABI STORE">
+            </div>
+            <div class="home-hero-photo-stack">
+              <div class="home-hero-photo">
+                <img src="../assets/img/producto-01.jpg" alt="Moda infantil para niños">
+              </div>
+              <div class="home-hero-photo">
+                <img src="../assets/img/producto-02.jpg" alt="Moda infantil para niñas">
+              </div>
+            </div>
+          </div>
+
+          <div class="home-hero-body">
+            <span class="home-eyebrow">ABI STORE · Moda Infantil</span>
+            <h1 class="home-hero-title">Pequeños estilos, grandes sonrisas</h1>
+            <p class="home-hero-subtitle">Encuentra el look perfecto para cada aventura</p>
+            <div class="home-hero-actions">
+              <a href="../catalogo/" class="btn btn-primary home-hero-cta">Explorar catálogo</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Compra por Categoría -->
+    <section class="home-section home-categories" aria-labelledby="home-cat-heading">
+      <div class="container">
+        <div class="home-section-head">
+          <h2 id="home-cat-heading" class="home-section-title">Compra por categoría</h2>
+          <a href="../catalogo/" class="home-section-link">Ver todo</a>
+        </div>
+
+        <div class="home-category-grid">
+          <a href="../catalogo/?categoria=Ni%C3%B1os" class="home-category-card">
+            <div class="home-category-media">
+              <img
+                id="home-cat-ninos-img"
+                src="../assets/img/producto-01.jpg"
+                alt="Ropa infantil para Niños"
+                loading="lazy"
+              >
+            </div>
+            <span class="home-category-label">Niños</span>
+          </a>
+
+          <a href="../catalogo/?categoria=Ni%C3%B1as" class="home-category-card">
+            <div class="home-category-media">
+              <img
+                id="home-cat-ninas-img"
+                src="../assets/img/producto-02.jpg"
+                alt="Ropa infantil para Niñas"
+                loading="lazy"
+              >
+            </div>
+            <span class="home-category-label">Niñas</span>
+          </a>
+
+          <a href="../catalogo/?categoria=Unisex" class="home-category-card">
+            <div class="home-category-media">
+              <img
+                id="home-cat-unisex-img"
+                src="../assets/img/producto-22.jpg"
+                alt="Prendas infantiles Unisex"
+                loading="lazy"
+              >
+            </div>
+            <span class="home-category-label">Unisex</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Recién Llegados (dinámico desde CSV; oculto si no hay productos nuevos válidos) -->
+    <section id="home-new-section" class="home-section home-products-section" aria-labelledby="home-new-heading" hidden>
+      <div class="container">
+        <div class="home-section-head">
+          <h2 id="home-new-heading" class="home-section-title">Recién llegados</h2>
+          <a href="../catalogo/" class="home-section-link">Ver catálogo</a>
+        </div>
+        <div id="home-new-grid" class="products-grid" hidden></div>
+      </div>
+    </section>
+
+    <!-- 4. Ofertas Especiales (dinámico desde CSV; oculto si no hay descuentos activos) -->
+    <section id="home-offers-section" class="home-section home-products-section" aria-labelledby="home-offers-heading" hidden>
+      <div class="container">
+        <div class="home-section-head">
+          <h2 id="home-offers-heading" class="home-section-title">Ofertas especiales</h2>
+          <a href="../catalogo/" class="home-section-link">Ver catálogo</a>
+        </div>
+        <div id="home-offers-grid" class="products-grid" hidden></div>
+      </div>
+    </section>
+
+    <!-- 5. Cómo Comprar -->
+    <section class="home-section home-steps-section" aria-labelledby="home-steps-heading">
+      <div class="container">
+        <div class="home-section-head">
+          <h2 id="home-steps-heading" class="home-section-title">Cómo comprar</h2>
+        </div>
+
+        <ol class="home-steps-grid">
+          <li class="home-step-card">
+            <span class="home-step-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+              </svg>
+            </span>
+            <div class="home-step-copy">
+              <span class="home-step-num">Paso 1</span>
+              <p>Elige tus prendas favoritas.</p>
+            </div>
+          </li>
+
+          <li class="home-step-card">
+            <span class="home-step-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 6H21L19 14H8L6 6Z"/>
+                <path d="M6 6L5 3H2"/>
+                <circle cx="9.5" cy="18.5" r="1.5"/>
+                <circle cx="17.5" cy="18.5" r="1.5"/>
+              </svg>
+            </span>
+            <div class="home-step-copy">
+              <span class="home-step-num">Paso 2</span>
+              <p>Agrégalas al carrito.</p>
+            </div>
+          </li>
+
+          <li class="home-step-card">
+            <span class="home-step-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+              </svg>
+            </span>
+            <div class="home-step-copy">
+              <span class="home-step-num">Paso 3</span>
+              <p>Envía tu pedido y coordina por WhatsApp.</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 6. Información de Delivery (alimentado desde js/config.js) -->
+    <section class="home-section home-delivery-section" aria-labelledby="home-delivery-heading">
+      <div class="container">
+        <div class="home-delivery-card">
+          <div class="home-delivery-intro">
+            <span class="home-delivery-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+                <circle cx="12" cy="10" r="3"/>
+              </svg>
+            </span>
+            <div>
+              <h2 id="home-delivery-heading" class="home-section-title">Servicio de delivery</h2>
+              <p class="home-delivery-subtitle">Cobertura de envíos · Costo sujeto a coordinación por WhatsApp</p>
+            </div>
+          </div>
+
+          <div id="home-delivery-zones" class="home-delivery-zones"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Contacto Comercial Directo -->
+    <section class="home-section home-contact-section" aria-labelledby="home-contact-heading">
+      <div class="container">
+        <div class="home-contact-card">
+          <div class="home-contact-copy">
+            <h2 id="home-contact-heading" class="home-contact-title">¿Buscas una talla o prenda especial?</h2>
+            <p class="home-contact-text">Escríbenos directamente por WhatsApp y te ayudamos a elegir.</p>
+          </div>
+          <a
+            id="home-whatsapp-btn"
+            data-home-whatsapp
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-whatsapp home-contact-btn"
+          >
+            Escribir por WhatsApp
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Pie de página completo de Inicio -->
+  <footer class="site-footer home-footer">
+    <div class="container home-footer-inner">
+      <div class="home-footer-brand">
+        <a href="../inicio/" class="brand" aria-label="ABI STORE Inicio">
+          <img src="../logo/logobabystore1.jpeg" alt="Logo ABI STORE" class="brand-logo" width="38" height="38" loading="lazy">
+          <div class="brand-text">
+            <span class="brand-name">ABI STORE</span>
+            <span class="brand-tagline">Moda Infantil</span>
+          </div>
+        </a>
+      </div>
+
+      <nav class="home-footer-nav" aria-label="Enlaces del pie de página">
+        <a href="../inicio/">Inicio</a>
+        <a href="../catalogo/">Catálogo</a>
+        <a href="../favoritos/">Favoritos</a>
+      </nav>
+
+      <div class="home-footer-actions">
+        <a
+          href="https://web.facebook.com/rosaelsa.delgadomedina.7"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="social-link social-facebook"
+          aria-label="Facebook de ABI STORE"
+          title="Facebook"
+        >
+          <span class="social-icon-wrap">
+            <svg class="social-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M22.675 0H1.325C.593 0 0 .593 0 1.325v21.351C0 23.407.593 24 1.325 24H12.82v-9.294H9.692v-3.622h3.128V8.413c0-3.1 1.893-4.788 4.659-4.788 1.325 0 2.463.099 2.795.143v3.24l-1.918.001c-1.504 0-1.795.715-1.795 1.763v2.313h3.587l-.467 3.622h-3.12V24h6.116c.73 0 1.323-.593 1.323-1.325V1.325C24 .593 23.407 0 22.675 0z"/>
+            </svg>
+          </span>
+        </a>
+
+        <a
+          href="https://www.tiktok.com/@elsadelgado.6"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="social-link social-tiktok"
+          aria-label="TikTok de ABI STORE"
+          title="TikTok"
+        >
+          <span class="social-icon-wrap">
+            <svg class="social-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.27 6.27 0 0 0-.79-.05 6.34 6.34 0 0 0-6.34 6.34 6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.33-6.34V8.69a8.18 8.18 0 0 0 4.78 1.52V6.74a4.85 4.85 0 0 1-1.01-.05z"/>
+            </svg>
+          </span>
+        </a>
+
+        <a
+          data-home-whatsapp
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="home-footer-wa"
+          aria-label="Contactar por WhatsApp"
+        >
+          WhatsApp
+        </a>
+      </div>
+    </div>
+
+    <div class="container home-footer-bottom">
+      <p class="footer-copy">&copy; <span id="current-year"></span> ABI STORE. Todos los derechos reservados.</p>
+    </div>
+  </footer>
+
+  <!-- Contenedor de notificaciones Toast -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Modal Lightbox para vista completa de imágenes -->
+  <div
+    id="image-lightbox"
+    class="image-lightbox"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="lightbox-caption"
+    aria-hidden="true"
+    hidden
+  >
+    <div class="image-lightbox-backdrop" data-lightbox-close></div>
+    <div class="image-lightbox-dialog">
+      <button
+        type="button"
+        id="lightbox-close-btn"
+        class="image-lightbox-close"
+        aria-label="Cerrar vista previa"
+      >
+        &times;
+      </button>
+      <div id="lightbox-stage" class="image-lightbox-stage">
+        <img
+          id="lightbox-img"
+          class="image-lightbox-img"
+          src=""
+          alt=""
+        >
+      </div>
+      <div class="image-lightbox-toolbar" role="group" aria-label="Controles de zoom">
+        <button type="button" id="lightbox-zoom-out-btn" class="image-lightbox-zoom-btn" aria-label="Alejar imagen">−</button>
+        <span id="lightbox-zoom-level" class="image-lightbox-zoom-level">100%</span>
+        <button type="button" id="lightbox-zoom-in-btn" class="image-lightbox-zoom-btn" aria-label="Acercar imagen">+</button>
+        <button type="button" id="lightbox-zoom-reset-btn" class="image-lightbox-zoom-reset">Restablecer</button>
+      </div>
+      <p id="lightbox-caption" class="image-lightbox-caption"></p>
+    </div>
+  </div>
+
+  <!-- Panel lateral del Carrito (preservado) -->
+  <div id="cart-backdrop" class="backdrop" hidden></div>
+  <aside id="cart-drawer" class="cart-drawer" aria-label="Carrito de compras" aria-hidden="true">
+    <div class="cart-drawer-header">
+      <div>
+        <h2>Tu carrito</h2>
+        <span id="cart-units-summary" class="cart-units-summary">0 unidades</span>
+      </div>
+      <button type="button" id="cart-close-btn" class="icon-btn" aria-label="Cerrar carrito">&times;</button>
+    </div>
+
+    <div id="cart-items" class="cart-items">
+      <p class="cart-empty">Tu carrito está vacío.</p>
+    </div>
+
+    <div class="cart-drawer-footer">
+      <div class="cart-delivery-box" aria-label="Calculadora de delivery">
+        <p class="cart-delivery-title">Calculadora de delivery</p>
+        <div class="cart-delivery-fields">
+          <select id="delivery-department" class="cart-delivery-select" aria-label="Departamento">
+            <option value="">Departamento</option>
+          </select>
+          <select id="delivery-province" class="cart-delivery-select" aria-label="Provincia" disabled>
+            <option value="">Provincia</option>
+          </select>
+          <select id="delivery-district" class="cart-delivery-select" aria-label="Distrito" disabled>
+            <option value="">Distrito</option>
+          </select>
+        </div>
+        <div id="delivery-custom-fields" class="cart-delivery-custom-fields" hidden>
+          <input
+            type="text"
+            id="delivery-department-custom"
+            class="cart-delivery-input"
+            placeholder="Escribe tu departamento"
+            aria-label="Escribir departamento"
+            maxlength="80"
+            hidden
+          >
+          <input
+            type="text"
+            id="delivery-province-custom"
+            class="cart-delivery-input"
+            placeholder="Escribe tu provincia"
+            aria-label="Escribir provincia"
+            maxlength="80"
+            hidden
+          >
+          <input
+            type="text"
+            id="delivery-district-custom"
+            class="cart-delivery-input"
+            placeholder="Escribe tu distrito"
+            aria-label="Escribir distrito"
+            maxlength="80"
+            hidden
+          >
+        </div>
+      </div>
+      <div class="cart-summary-rows">
+        <div class="cart-summary-row">
+          <span>Subtotal productos</span>
+          <span id="cart-subtotal">S/ 0.00</span>
+        </div>
+        <div class="cart-summary-row">
+          <span>Delivery</span>
+          <span id="cart-delivery">Sujeto a coordinación</span>
+        </div>
+        <div class="cart-total-row">
+          <strong id="cart-total">Total de productos: S/ 0.00 + envío por coordinar</strong>
+        </div>
+      </div>
+      <div class="cart-actions">
+        <button type="button" id="cart-checkout-btn" class="btn btn-whatsapp btn-full" disabled>
+          ENVIAR PEDIDO POR WHATSAPP
+        </button>
+        <button type="button" id="cart-clear-btn" class="btn btn-outline btn-full" disabled>
+          Vaciar carrito
+        </button>
+      </div>
+      <p class="cart-note">El envío se coordina directamente por WhatsApp al enviar tu pedido.</p>
+    </div>
+  </aside>
+
+  <!-- Scripts de la aplicación -->
+  <script src="../js/config.js?v=20261211d"></script>
+  <script src="../js/sheets.js?v=20261211d"></script>
+  <script src="../js/products.js?v=20261211f"></script>
+  <script src="../js/favorites.js?v=20261211e"></script>
+  <script src="../js/cart.js?v=20261211e"></script>
+  <script src="../js/home.js?v=20261211e"></script>
+  <script src="../js/app.js?v=20261211e"></script>
+</body>
+</html>

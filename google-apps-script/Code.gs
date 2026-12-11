@@ -1,20 +1,17 @@
 /**
- * ABI / BABY STORE — API de Inventario, Pedidos y Administración (Google Apps Script)
+ * ABI / BABY STORE — API Pública de Inventario y Pedidos (Google Apps Script)
  *
  * Columnas de productos ("Hoja 1"):
  * ID | Nombre | Categoria | Descripcion | Precio | Talla | Color | Imagen | Stock | Estado
  *
  * Estados de pedido válidos: PENDIENTE | CONFIRMADO | CANCELADO
- *
- * CONFIGURACIÓN INICIAL DE ADMINISTRADOR (ejecutar una vez en el editor de Apps Script):
- *   setupAdminCredentials("admin", "TuContraseñaSegura");
+ * La gestión de productos, precios, ofertas e inventario se realiza directamente en Google Sheets.
  */
 
 const CONFIG = {
   PRODUCTS_SHEET_NAME: "Hoja 1",
   ORDERS_SHEET_NAME: "Pedidos",
   LOCK_TIMEOUT_MS: 15000,
-  SESSION_TTL_SECONDS: 7200, // 2 horas
   REQUIRED_PRODUCT_HEADERS: ["ID", "Nombre", "Precio", "Stock", "Estado"],
   ORDERS_HEADERS: [
     "ID Pedido",
@@ -40,29 +37,7 @@ const CONFIG = {
 };
 
 /**
- * Ejecuta esta función UNA VEZ desde el editor de Google Apps Script
- * para guardar el usuario y el hash SHA-256 de la contraseña del administrador
- * en PropertiesService (fuera del código fuente público).
- *
- * @param {string} username
- * @param {string} plainPassword
- */
-function setupAdminCredentials(username, plainPassword) {
-  const cleanUser = sanitizeText_(username, 60);
-  const cleanPass = String(plainPassword || "");
-  if (!cleanUser || cleanPass.length < 6) {
-    throw new Error("Ingresa un usuario válido y una contraseña de al menos 6 caracteres.");
-  }
-  const passHash = sha256Hex_(cleanPass);
-  const props = PropertiesService.getScriptProperties();
-  props.setProperty("ADMIN_USERNAME", cleanUser);
-  props.setProperty("ADMIN_PASSWORD_HASH", passHash);
-  Logger.log("Credenciales de administrador configuradas para: " + cleanUser);
-}
-
-/**
  * Responde peticiones GET (consulta pública de catálogo en tiempo real).
- * Las operaciones administrativas requieren POST con token de sesión válido.
  */
 function doGet(e) {
   try {
@@ -103,13 +78,8 @@ function doGet(e) {
 }
 
 /**
- * Responde peticiones POST:
+ * Responde peticiones POST públicas:
  * - action="createOrder" (o sin action): registra pedido público en estado PENDIENTE (NO descuenta stock).
- * - action="adminLogin": autentica al administrador y emite token en CacheService.
- * - action="adminLogout": invalida el token de sesión.
- * - action="adminListOrders": lista pedidos (requiere token válido).
- * - action="adminConfirmOrder": valida stock, descuenta inventario con LockService y pasa a CONFIRMADO.
- * - action="adminCancelOrder": cambia pedido PENDIENTE a CANCELADO sin tocar inventario.
  */
 function doPost(e) {
   try {
@@ -137,37 +107,6 @@ function doPost(e) {
     // Acciones públicas
     if (action === "createOrder") {
       return withLock_(() => jsonResponse_(createPendingOrder_(payload)));
-    }
-
-    // Autenticación de administrador
-    if (action === "adminLogin") {
-      return jsonResponse_(handleAdminLogin_(payload));
-    }
-
-    if (action === "adminLogout") {
-      return jsonResponse_(handleAdminLogout_(payload));
-    }
-
-    // Acciones administrativas protegidas por token de sesión
-    const session = verifyAdminToken_(payload && payload.token);
-    if (!session) {
-      return jsonResponse_({
-        ok: false,
-        code: "UNAUTHORIZED",
-        message: "Sesión no autorizada o expirada. Inicia sesión como administrador.",
-      });
-    }
-
-    if (action === "adminListOrders") {
-      return jsonResponse_(listAllOrdersForAdmin_());
-    }
-
-    if (action === "adminConfirmOrder") {
-      return withLock_(() => jsonResponse_(confirmOrderAsAdmin_(payload, session)));
-    }
-
-    if (action === "adminCancelOrder") {
-      return withLock_(() => jsonResponse_(cancelOrderAsAdmin_(payload, session)));
     }
 
     return jsonResponse_({
@@ -410,415 +349,7 @@ function createPendingOrder_(payload) {
 }
 
 /* ============================================================================
- * 2. AUTENTICACIÓN Y AUTORIZACIÓN DE ADMINISTRADOR
- * ============================================================================ */
-
-function handleAdminLogin_(payload) {
-  const props = PropertiesService.getScriptProperties();
-  const storedUser = props.getProperty("ADMIN_USERNAME");
-  const storedHash = props.getProperty("ADMIN_PASSWORD_HASH");
-
-  if (!storedUser || !storedHash) {
-    return {
-      ok: false,
-      code: "ADMIN_NOT_CONFIGURED",
-      message:
-        "El administrador aún no está configurado. Ejecuta setupAdminCredentials() en Apps Script.",
-    };
-  }
-
-  const username = sanitizeText_(payload && payload.username, 60);
-  const password = String((payload && payload.password) || "");
-  if (!username || !password) {
-    return {
-      ok: false,
-      code: "INVALID_CREDENTIALS",
-      message: "Ingresa usuario y contraseña.",
-    };
-  }
-
-  const inputHash = sha256Hex_(password);
-  if (username !== storedUser || inputHash !== storedHash) {
-    return {
-      ok: false,
-      code: "INVALID_CREDENTIALS",
-      message: "Usuario o contraseña incorrectos.",
-    };
-  }
-
-  const token = Utilities.getUuid();
-  const expiresAt = Date.now() + CONFIG.SESSION_TTL_SECONDS * 1000;
-  const sessionData = { username: storedUser, expiresAt: expiresAt };
-
-  CacheService.getScriptCache().put(
-    `admin_session_${token}`,
-    JSON.stringify(sessionData),
-    CONFIG.SESSION_TTL_SECONDS
-  );
-
-  return {
-    ok: true,
-    token: token,
-    username: storedUser,
-    expiresAt: expiresAt,
-  };
-}
-
-function handleAdminLogout_(payload) {
-  const token = sanitizeText_(payload && payload.token, 120);
-  if (token) {
-    CacheService.getScriptCache().remove(`admin_session_${token}`);
-  }
-  return { ok: true };
-}
-
-function verifyAdminToken_(rawToken) {
-  const token = sanitizeText_(rawToken, 120);
-  if (!token) return null;
-
-  const cached = CacheService.getScriptCache().get(`admin_session_${token}`);
-  if (!cached) return null;
-
-  try {
-    const session = JSON.parse(cached);
-    if (!session || !session.username || Date.now() > Number(session.expiresAt || 0)) {
-      return null;
-    }
-    return session;
-  } catch {
-    return null;
-  }
-}
-
-/* ============================================================================
- * 3. GESTIÓN DE PEDIDOS (EXCLUSIVO PARA ADMINISTRADOR AUTENTICADO)
- * ============================================================================ */
-
-function listAllOrdersForAdmin_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const ordersSheet = getOrCreateOrdersSheet_(ss);
-  const lastRow = ordersSheet.getLastRow();
-
-  if (lastRow <= 1) {
-    return { ok: true, orders: [] };
-  }
-
-  const lastCol = ordersSheet.getLastColumn();
-  const headers = ordersSheet
-    .getRange(1, 1, 1, lastCol)
-    .getValues()[0]
-    .map((h) => String(h).trim());
-
-  const colIndex = {};
-  headers.forEach((h, idx) => {
-    colIndex[h] = idx;
-  });
-
-  const values = ordersSheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
-  const orders = [];
-
-  for (let i = 0; i < values.length; i += 1) {
-    const row = values[i];
-    const orderId = String(row[colIndex["ID Pedido"]] || "").trim();
-    if (!orderId) continue;
-
-    const rawStatus =
-      colIndex["Estado Pedido"] !== undefined
-        ? String(row[colIndex["Estado Pedido"]] || "").trim()
-        : "PENDIENTE";
-
-    const items = extractOrderItemsFromRow_(row, colIndex);
-    const parsedTotal =
-      colIndex["Total Compra"] !== undefined
-        ? parseStrictPrice_(row[colIndex["Total Compra"]])
-        : 0;
-
-    orders.push({
-      orderId: orderId,
-      fechaHora:
-        colIndex["Fecha y Hora"] !== undefined
-          ? String(row[colIndex["Fecha y Hora"]] || "").trim()
-          : "",
-      estado: normalizeAdminStatus_(rawStatus),
-      cliente: {
-        nombre:
-          colIndex["Nombre Cliente"] !== undefined
-            ? String(row[colIndex["Nombre Cliente"]] || "").trim()
-            : "",
-        whatsapp:
-          colIndex["WhatsApp"] !== undefined
-            ? String(row[colIndex["WhatsApp"]] || "").trim()
-            : "",
-        direccion:
-          colIndex["Direccion"] !== undefined
-            ? String(row[colIndex["Direccion"]] || "").trim()
-            : "",
-        referencia:
-          colIndex["Referencia Ubicacion"] !== undefined
-            ? String(row[colIndex["Referencia Ubicacion"]] || "").trim()
-            : "",
-        metodoEntrega:
-          colIndex["Metodo Entrega"] !== undefined
-            ? String(row[colIndex["Metodo Entrega"]] || "").trim()
-            : "",
-        observaciones:
-          colIndex["Observaciones"] !== undefined
-            ? String(row[colIndex["Observaciones"]] || "").trim()
-            : "",
-      },
-      items: items,
-      total: parsedTotal !== null ? parsedTotal : 0,
-      fechaAccion:
-        colIndex["Fecha Accion"] !== undefined
-          ? String(row[colIndex["Fecha Accion"]] || "").trim()
-          : "",
-      adminResponsable:
-        colIndex["Admin Responsable"] !== undefined
-          ? String(row[colIndex["Admin Responsable"]] || "").trim()
-          : "",
-    });
-  }
-
-  // Mostrar primero los más recientes
-  orders.reverse();
-  return { ok: true, orders: orders };
-}
-
-/**
- * Confirma un pedido PENDIENTE:
- * 1. Verifica que siga en estado PENDIENTE (impide confirmar dos veces o un cancelado).
- * 2. Verifica stock disponible en "Hoja 1" para TODOS los productos.
- * 3. Si falta stock de alguno, devuelve detalle exacto (faltante) sin descontar nada y mantiene PENDIENTE.
- * 4. Si hay stock suficiente, descuenta unidades y cambia estado a CONFIRMADO con fecha y admin.
- */
-function confirmOrderAsAdmin_(payload, session) {
-  const orderId = sanitizeText_(payload && payload.orderId, 40).toUpperCase();
-  if (!orderId) {
-    return { ok: false, code: "MISSING_ORDER_ID", message: "Falta el código del pedido." };
-  }
-
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const ordersSheet = getOrCreateOrdersSheet_(ss);
-  const productsSheet = getProductsSheet_(ss);
-
-  const orderRowInfo = findOrderRowById_(ordersSheet, orderId);
-  if (!orderRowInfo) {
-    return { ok: false, code: "ORDER_NOT_FOUND", message: "Pedido no encontrado." };
-  }
-
-  const currentStatus = normalizeAdminStatus_(orderRowInfo.estado);
-  if (currentStatus !== "PENDIENTE") {
-    return {
-      ok: false,
-      code: "INVALID_ORDER_STATE",
-      message: `Este pedido ya se encuentra en estado ${currentStatus} y no puede confirmarse nuevamente.`,
-    };
-  }
-
-  const orderItems = orderRowInfo.items;
-  if (!Array.isArray(orderItems) || orderItems.length === 0) {
-    return {
-      ok: false,
-      code: "EMPTY_ORDER_ITEMS",
-      message: "El pedido no contiene productos válidos para descontar.",
-    };
-  }
-
-  // Leer inventario actual desde Google Sheets
-  const { headers, rowsById } = readProductsFromSheet_(productsSheet);
-  const stockColIndex = headers.indexOf("Stock") + 1;
-  if (stockColIndex <= 0) {
-    throw new Error("No se encontró la columna Stock en la hoja de productos.");
-  }
-
-  const shortages = [];
-  const updates = [];
-
-  for (let i = 0; i < orderItems.length; i += 1) {
-    const item = orderItems[i];
-    const itemId = String(item.id || "").trim();
-    const qty = Number(item.quantity);
-
-    if (!itemId || !Number.isInteger(qty) || qty <= 0) {
-      shortages.push({
-        id: itemId || "-",
-        nombre: item.nombre || "Producto",
-        requested: qty || 0,
-        available: 0,
-        missing: qty || 0,
-        reason: "ID o cantidad inválida en el pedido.",
-      });
-      continue;
-    }
-
-    const sheetProduct = rowsById[itemId];
-    if (!sheetProduct) {
-      shortages.push({
-        id: itemId,
-        nombre: item.nombre || "Producto",
-        requested: qty,
-        available: 0,
-        missing: qty,
-        reason: "Producto no encontrado en el inventario.",
-      });
-      continue;
-    }
-
-    const rawStock = sheetProduct.Stock;
-    const currentStock =
-      rawStock === "" || rawStock === null || rawStock === undefined
-        ? NaN
-        : Number(rawStock);
-
-    if (!Number.isInteger(currentStock) || currentStock < 0) {
-      shortages.push({
-        id: itemId,
-        nombre: sheetProduct.Nombre,
-        requested: qty,
-        available: 0,
-        missing: qty,
-        reason: "Stock inválido en la hoja de cálculo.",
-      });
-      continue;
-    }
-
-    if (currentStock < qty) {
-      shortages.push({
-        id: itemId,
-        nombre: sheetProduct.Nombre,
-        requested: qty,
-        available: currentStock,
-        missing: qty - currentStock,
-        reason: `Faltan ${qty - currentStock} unidad(es).`,
-      });
-      continue;
-    }
-
-    updates.push({
-      id: itemId,
-      rowNumber: sheetProduct._rowNumber,
-      previousStock: currentStock,
-      newStock: currentStock - qty,
-    });
-  }
-
-  if (shortages.length > 0) {
-    return {
-      ok: false,
-      code: "INSUFFICIENT_STOCK",
-      message:
-        "Stock insuficiente para confirmar el pedido. El inventario no se modificó y el pedido sigue PENDIENTE.",
-      shortages: shortages,
-    };
-  }
-
-  // Transacción con compensación si falla la actualización del pedido
-  const appliedStock = [];
-  let orderUpdated = false;
-  const actionDate = formatNow_();
-
-  try {
-    for (let i = 0; i < updates.length; i += 1) {
-      const upd = updates[i];
-      productsSheet.getRange(upd.rowNumber, stockColIndex).setValue(upd.newStock);
-      appliedStock.push(upd);
-    }
-
-    ordersSheet
-      .getRange(orderRowInfo.rowNumber, orderRowInfo.statusColIndex)
-      .setValue("CONFIRMADO");
-    if (orderRowInfo.actionDateColIndex > 0) {
-      ordersSheet
-        .getRange(orderRowInfo.rowNumber, orderRowInfo.actionDateColIndex)
-        .setValue(actionDate);
-    }
-    if (orderRowInfo.adminColIndex > 0) {
-      ordersSheet
-        .getRange(orderRowInfo.rowNumber, orderRowInfo.adminColIndex)
-        .setValue(session.username);
-    }
-    orderUpdated = true;
-    SpreadsheetApp.flush();
-
-    return {
-      ok: true,
-      orderId: orderId,
-      estado: "CONFIRMADO",
-      fechaAccion: actionDate,
-      adminResponsable: session.username,
-      message: `Pedido ${orderId} confirmado y stock descontado correctamente.`,
-    };
-  } catch (err) {
-    if (!orderUpdated) {
-      for (let i = 0; i < appliedStock.length; i += 1) {
-        try {
-          productsSheet
-            .getRange(appliedStock[i].rowNumber, stockColIndex)
-            .setValue(appliedStock[i].previousStock);
-        } catch (rollbackErr) {
-          console.error("Error en rollback de stock:", rollbackErr);
-        }
-      }
-      SpreadsheetApp.flush();
-    }
-    throw new Error("No se pudo confirmar el pedido. Inténtalo nuevamente.");
-  }
-}
-
-/**
- * Cancela un pedido PENDIENTE sin descontar inventario.
- */
-function cancelOrderAsAdmin_(payload, session) {
-  const orderId = sanitizeText_(payload && payload.orderId, 40).toUpperCase();
-  if (!orderId) {
-    return { ok: false, code: "MISSING_ORDER_ID", message: "Falta el código del pedido." };
-  }
-
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const ordersSheet = getOrCreateOrdersSheet_(ss);
-  const orderRowInfo = findOrderRowById_(ordersSheet, orderId);
-
-  if (!orderRowInfo) {
-    return { ok: false, code: "ORDER_NOT_FOUND", message: "Pedido no encontrado." };
-  }
-
-  const currentStatus = normalizeAdminStatus_(orderRowInfo.estado);
-  if (currentStatus !== "PENDIENTE") {
-    return {
-      ok: false,
-      code: "INVALID_ORDER_STATE",
-      message: `Este pedido ya se encuentra en estado ${currentStatus} y no puede cancelarse.`,
-    };
-  }
-
-  const actionDate = formatNow_();
-  ordersSheet
-    .getRange(orderRowInfo.rowNumber, orderRowInfo.statusColIndex)
-    .setValue("CANCELADO");
-  if (orderRowInfo.actionDateColIndex > 0) {
-    ordersSheet
-      .getRange(orderRowInfo.rowNumber, orderRowInfo.actionDateColIndex)
-      .setValue(actionDate);
-  }
-  if (orderRowInfo.adminColIndex > 0) {
-    ordersSheet
-      .getRange(orderRowInfo.rowNumber, orderRowInfo.adminColIndex)
-      .setValue(session.username);
-  }
-  SpreadsheetApp.flush();
-
-  return {
-    ok: true,
-    orderId: orderId,
-    estado: "CANCELADO",
-    fechaAccion: actionDate,
-    adminResponsable: session.username,
-    message: `Pedido ${orderId} cancelado correctamente (sin descuento de stock).`,
-  };
-}
-
-/* ============================================================================
- * 4. FUNCIONES AUXILIARES DE HOJAS Y VALIDACIÓN
+ * 2. FUNCIONES AUXILIARES DE HOJAS Y VALIDACIÓN
  * ============================================================================ */
 
 function hasRequiredProductHeaders_(sheet) {
@@ -1116,7 +647,7 @@ function getConfirmedSalesByProductId_(ss) {
   const values = ordersSheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
   for (let i = 0; i < values.length; i += 1) {
     const row = values[i];
-    const status = normalizeAdminStatus_(String(row[colIndex["Estado Pedido"]] || ""));
+    const status = normalizeOrderStatus_(String(row[colIndex["Estado Pedido"]] || ""));
     if (status !== "CONFIRMADO") continue;
 
     const items = extractOrderItemsFromRow_(row, colIndex);
@@ -1214,7 +745,7 @@ function findOrderByIdempotencyKey_(ordersSheet, key) {
           colIndex["Fecha y Hora"] !== undefined
             ? String(row[colIndex["Fecha y Hora"]]).trim()
             : "",
-        estado: normalizeAdminStatus_(rawStatus),
+        estado: normalizeOrderStatus_(rawStatus),
         total: parsedTotal !== null ? parsedTotal : 0,
         items: items,
       };
@@ -1223,43 +754,7 @@ function findOrderByIdempotencyKey_(ordersSheet, key) {
   return null;
 }
 
-function findOrderRowById_(ordersSheet, orderId) {
-  const lastRow = ordersSheet.getLastRow();
-  if (lastRow <= 1) return null;
-
-  const lastCol = ordersSheet.getLastColumn();
-  const headers = ordersSheet.getRange(1, 1, 1, lastCol).getValues()[0].map(String);
-  const colIndex = {};
-  headers.forEach((h, idx) => {
-    colIndex[h.trim()] = idx;
-  });
-
-  const idIdx = colIndex["ID Pedido"];
-  const statusIdx = colIndex["Estado Pedido"];
-  if (idIdx === undefined || statusIdx === undefined) return null;
-
-  const values = ordersSheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
-  for (let i = 0; i < values.length; i += 1) {
-    const row = values[i];
-    if (String(row[idIdx]).trim().toUpperCase() === orderId) {
-      return {
-        rowNumber: i + 2,
-        statusColIndex: statusIdx + 1,
-        actionDateColIndex:
-          colIndex["Fecha Accion"] !== undefined ? colIndex["Fecha Accion"] + 1 : 0,
-        adminColIndex:
-          colIndex["Admin Responsable"] !== undefined
-            ? colIndex["Admin Responsable"] + 1
-            : 0,
-        estado: String(row[statusIdx] || "").trim(),
-        items: extractOrderItemsFromRow_(row, colIndex),
-      };
-    }
-  }
-  return null;
-}
-
-function normalizeAdminStatus_(raw) {
+function normalizeOrderStatus_(raw) {
   const norm = normalizeText_(raw);
   if (norm === "confirmado") return "CONFIRMADO";
   if (norm === "cancelado") return "CANCELADO";
@@ -1329,20 +824,6 @@ function formatNow_() {
     Session.getScriptTimeZone() || "America/Lima",
     "yyyy-MM-dd HH:mm:ss"
   );
-}
-
-function sha256Hex_(input) {
-  const digest = Utilities.computeDigest(
-    Utilities.DigestAlgorithm.SHA_256,
-    String(input),
-    Utilities.Charset.UTF_8
-  );
-  return digest
-    .map((byte) => {
-      const v = byte < 0 ? byte + 256 : byte;
-      return ("0" + v.toString(16)).slice(-2);
-    })
-    .join("");
 }
 
 function sanitizeText_(value, maxLength) {

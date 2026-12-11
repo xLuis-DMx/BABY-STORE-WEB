@@ -25,6 +25,38 @@ const ProductsModule = (() => {
   };
 
   /**
+   * Obtiene el prefijo relativo hacia la raíz del sitio (ej. "../" desde subdirectorios).
+   * @returns {string}
+   */
+  function getSiteBasePath() {
+    if (typeof document !== "undefined" && document.documentElement?.dataset?.basePath) {
+      return document.documentElement.dataset.basePath;
+    }
+    return "";
+  }
+
+  /**
+   * Resuelve una ruta de recurso/imagen relativa desde cualquier subdirectorio,
+   * preservando URLs absolutas (http/https/data/blob) y rutas ya prefijadas.
+   * @param {string} rawPath
+   * @returns {string}
+   */
+  function resolveAssetPath(rawPath) {
+    const trimmed = String(rawPath || "").trim();
+    if (!trimmed) {
+      return resolveAssetPath(BABY_STORE_CONFIG.PLACEHOLDER_IMAGE);
+    }
+    if (/^(https?:)?\/\/|^(data|blob):|^\//i.test(trimmed)) {
+      return trimmed;
+    }
+    if (trimmed.startsWith("../")) {
+      return trimmed;
+    }
+    const cleanRelative = trimmed.replace(/^\.\//, "");
+    return `${getSiteBasePath()}${cleanRelative}`;
+  }
+
+  /**
    * Normaliza texto para comparaciones sin tildes ni mayúsculas.
    * @param {string} value
    * @returns {string}
@@ -461,8 +493,49 @@ const ProductsModule = (() => {
     statusEl.append(h3, p);
   }
 
+  function createCartIconSvg() {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "16");
+    svg.setAttribute("height", "16");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("aria-hidden", "true");
+
+    const p1 = document.createElementNS(ns, "path");
+    p1.setAttribute("d", "M6 6H21L19 14H8L6 6Z");
+    p1.setAttribute("stroke", "currentColor");
+    p1.setAttribute("stroke-width", "1.9");
+    p1.setAttribute("stroke-linejoin", "round");
+
+    const p2 = document.createElementNS(ns, "path");
+    p2.setAttribute("d", "M6 6L5 3H2");
+    p2.setAttribute("stroke", "currentColor");
+    p2.setAttribute("stroke-width", "1.9");
+    p2.setAttribute("stroke-linecap", "round");
+    p2.setAttribute("stroke-linejoin", "round");
+
+    const c1 = document.createElementNS(ns, "circle");
+    c1.setAttribute("cx", "9.5");
+    c1.setAttribute("cy", "18.5");
+    c1.setAttribute("r", "1.5");
+    c1.setAttribute("fill", "currentColor");
+
+    const c2 = document.createElementNS(ns, "circle");
+    c2.setAttribute("cx", "17.5");
+    c2.setAttribute("cy", "18.5");
+    c2.setAttribute("r", "1.5");
+    c2.setAttribute("fill", "currentColor");
+
+    svg.append(p1, p2, c1, c2);
+    return svg;
+  }
+
   /**
-   * Renderiza las tarjetas de productos en el DOM de forma segura.
+   * Renderiza las tarjetas minimalistas de productos en el DOM de forma segura.
+   * Muestra únicamente: foto 4:5, oferta (si aplica), favorito, categoría discreta,
+   * nombre (2 líneas), talla, precio y botón compacto de carrito.
+   * Pulsar la foto o el nombre abre el modal de detalle del producto.
    * @param {Object[]} products
    * @param {HTMLElement} gridEl
    * @param {Function} onAddToCart
@@ -484,29 +557,27 @@ const ProductsModule = (() => {
         card.classList.add("is-out-of-stock");
       }
 
-      // Imagen
+      // Fotografía 4:5
       const media = document.createElement("div");
       media.className = "product-media";
 
       const img = document.createElement("img");
       img.className = "product-image";
-      img.src = product.imagen || BABY_STORE_CONFIG.PLACEHOLDER_IMAGE;
+      const placeholderSrc = resolveAssetPath(BABY_STORE_CONFIG.PLACEHOLDER_IMAGE);
+      img.src = product.imagen ? resolveAssetPath(product.imagen) : placeholderSrc;
       img.alt = product.nombre;
-      img.title = "Clic para ampliar imagen";
+      img.title = "Ver detalle del producto";
       img.loading = "lazy";
       img.addEventListener("error", () => {
-        if (img.src !== BABY_STORE_CONFIG.PLACEHOLDER_IMAGE) {
-          img.src = BABY_STORE_CONFIG.PLACEHOLDER_IMAGE;
+        if (img.dataset.fallbackApplied !== "1") {
+          img.dataset.fallbackApplied = "1";
+          img.src = placeholderSrc;
         }
       });
       img.addEventListener("click", (event) => {
         event.stopPropagation();
-        openImageLightbox(img.currentSrc || img.src, product.nombre);
+        openProductDetail(product, onAddToCart);
       });
-
-      const categoryTag = document.createElement("span");
-      categoryTag.className = "product-category-tag";
-      categoryTag.textContent = product.categoria;
 
       const isFav =
         typeof FavoritesModule !== "undefined" &&
@@ -532,104 +603,58 @@ const ProductsModule = (() => {
         }
       });
 
-      media.append(img, categoryTag, favBtn);
+      media.append(img, favBtn);
 
-      const hasOfferBadge = product.hasDiscount && product.descuentoPorcentaje > 0;
-      if (hasOfferBadge || product.isNew || product.isBestSeller) {
-        const badgesWrap = document.createElement("div");
-        badgesWrap.className = "product-badges-bottom";
-
-        if (hasOfferBadge) {
-          const offerTag = document.createElement("span");
-          offerTag.className = "product-offer-tag";
-          offerTag.textContent = `OFERTA -${Math.round(product.descuentoPorcentaje)}%`;
-          badgesWrap.appendChild(offerTag);
-        }
-
-        if (product.isNew) {
-          const newTag = document.createElement("span");
-          newTag.className = "product-badge-new";
-          newTag.textContent = "NUEVO";
-          badgesWrap.appendChild(newTag);
-        }
-
-        if (product.isBestSeller) {
-          const bestTag = document.createElement("span");
-          bestTag.className = "product-badge-best";
-          bestTag.textContent = "MÁS VENDIDO";
-          badgesWrap.appendChild(bestTag);
-        }
-
-        media.appendChild(badgesWrap);
+      if (product.isOutOfStock) {
+        const outBadge = document.createElement("span");
+        outBadge.className = "product-status-badge is-out";
+        outBadge.textContent = "Agotado";
+        media.appendChild(outBadge);
+      } else if (product.hasDiscount && product.descuentoPorcentaje > 0) {
+        const offerTag = document.createElement("span");
+        offerTag.className = "product-offer-tag";
+        offerTag.textContent = `-${Math.round(product.descuentoPorcentaje)}%`;
+        media.appendChild(offerTag);
       }
 
-      // Cuerpo
+      // Cuerpo minimalista
       const body = document.createElement("div");
       body.className = "product-body";
+
+      const categoryLabel = document.createElement("span");
+      categoryLabel.className = "product-category-label";
+      categoryLabel.textContent = product.categoria;
+      body.appendChild(categoryLabel);
 
       const title = document.createElement("h3");
       title.className = "product-title";
       title.textContent = product.nombre;
+      title.tabIndex = 0;
+      title.setAttribute("role", "button");
+      title.addEventListener("click", (event) => {
+        event.stopPropagation();
+        openProductDetail(product, onAddToCart);
+      });
+      title.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          openProductDetail(product, onAddToCart);
+        }
+      });
       body.appendChild(title);
 
-      const description = document.createElement("p");
-      description.className = "product-description";
-      description.textContent =
-        product.descripcion || "Prenda infantil disponible en nuestro catálogo.";
-      body.appendChild(description);
-
-      const meta = document.createElement("div");
-      meta.className = "product-meta";
-
       if (product.talla) {
-        const tallaPill = document.createElement("span");
-        tallaPill.className = "meta-pill";
-        tallaPill.textContent = `Tallas: ${product.talla}`;
-        meta.appendChild(tallaPill);
-      }
-
-      if (product.color) {
-        const colorPill = document.createElement("span");
-        colorPill.className = "meta-pill";
-        colorPill.textContent = `Color: ${product.color}`;
-        meta.appendChild(colorPill);
-      }
-
-      const stockPill = document.createElement("span");
-      if (product.isOutOfStock) {
-        stockPill.className = "meta-pill stock-out";
-        stockPill.textContent = "Agotado";
-      } else if (product.stock !== null) {
-        stockPill.className = "meta-pill stock-ok";
-        stockPill.textContent = `Disponible (${product.stock})`;
-      } else {
-        stockPill.className = "meta-pill stock-ok";
-        stockPill.textContent = "Disponible";
-      }
-      meta.appendChild(stockPill);
-
-      if (product.isLowStock) {
-        const lowStockPill = document.createElement("span");
-        lowStockPill.className = "meta-pill stock-low";
-        lowStockPill.textContent = "Últimas unidades";
-        meta.appendChild(lowStockPill);
-      }
-
-      body.appendChild(meta);
-
-      // Aviso explícito si el stock numérico es 0
-      if (product.isOutOfStock) {
-        const outNotice = document.createElement("p");
-        outNotice.className = "stock-notice-out";
-        outNotice.textContent = "Aviso: Producto sin stock disponible en este momento.";
-        body.appendChild(outNotice);
+        const sizeEl = document.createElement("p");
+        sizeEl.className = "product-size";
+        sizeEl.textContent = `Talla: ${product.talla}`;
+        body.appendChild(sizeEl);
       }
 
       const footer = document.createElement("div");
       footer.className = "product-footer";
 
       let priceDisplay;
-      if (product.hasDiscount && product.precioOriginal > 0) {
+      if (product.hasDiscount && product.precioOriginal > 0 && product.precioNumerico < product.precioOriginal) {
         const priceGroup = document.createElement("div");
         priceGroup.className = "product-price-group";
 
@@ -652,10 +677,28 @@ const ProductsModule = (() => {
 
       const addBtn = document.createElement("button");
       addBtn.type = "button";
-      addBtn.className = "btn btn-primary btn-sm";
-      addBtn.textContent = product.isOutOfStock ? "Agotado" : "Agregar al carrito";
+      addBtn.className = "product-add-btn";
       addBtn.disabled = product.isOutOfStock;
-      addBtn.addEventListener("click", () => onAddToCart(product));
+      addBtn.setAttribute(
+        "aria-label",
+        product.isOutOfStock
+          ? `${product.nombre} agotado`
+          : `Agregar ${product.nombre} al carrito`
+      );
+      if (product.isOutOfStock) {
+        addBtn.textContent = "Agotado";
+      } else {
+        addBtn.append(createCartIconSvg());
+        const btnText = document.createElement("span");
+        btnText.textContent = "Agregar al carrito";
+        addBtn.appendChild(btnText);
+      }
+      addBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (typeof onAddToCart === "function") {
+          onAddToCart(product, 1);
+        }
+      });
 
       footer.append(priceDisplay, addBtn);
       body.appendChild(footer);
@@ -665,6 +708,330 @@ const ProductsModule = (() => {
 
     gridEl.appendChild(fragment);
     gridEl.hidden = false;
+  }
+
+  /* ==========================================================================
+     Modal de Detalle del Producto (reutilizable en Inicio, Catálogo y Favoritos)
+     ========================================================================== */
+  const detailState = {
+    isOpen: false,
+    savedScrollY: 0,
+    product: null,
+    quantity: 1,
+    onAddToCart: null,
+    initialized: false,
+  };
+
+  function ensureProductDetailModal() {
+    let modal = document.getElementById("product-detail-modal");
+    if (modal) return modal;
+
+    modal = document.createElement("div");
+    modal.id = "product-detail-modal";
+    modal.className = "product-detail-modal";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-labelledby", "product-detail-title");
+    modal.setAttribute("aria-hidden", "true");
+    modal.hidden = true;
+
+    const backdrop = document.createElement("div");
+    backdrop.className = "product-detail-backdrop";
+    backdrop.addEventListener("click", closeProductDetail);
+
+    const dialog = document.createElement("div");
+    dialog.className = "product-detail-dialog";
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.id = "product-detail-close-btn";
+    closeBtn.className = "product-detail-close";
+    closeBtn.setAttribute("aria-label", "Cerrar detalle del producto");
+    closeBtn.textContent = "×";
+    closeBtn.addEventListener("click", closeProductDetail);
+
+    const content = document.createElement("div");
+    content.id = "product-detail-content";
+    content.className = "product-detail-content";
+
+    dialog.append(closeBtn, content);
+    modal.append(backdrop, dialog);
+    document.body.appendChild(modal);
+
+    if (!detailState.initialized) {
+      detailState.initialized = true;
+      document.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape" || !detailState.isOpen) return;
+        const lightbox = document.getElementById("image-lightbox");
+        if (lightbox && !lightbox.hidden) return;
+        closeProductDetail();
+      });
+    }
+
+    return modal;
+  }
+
+  function openProductDetail(product, onAddToCart) {
+    if (!product) return;
+    const modal = ensureProductDetailModal();
+    const content = document.getElementById("product-detail-content");
+    if (!modal || !content) return;
+
+    detailState.product = product;
+    detailState.quantity = 1;
+    detailState.onAddToCart = onAddToCart;
+
+    if (!detailState.isOpen) {
+      detailState.savedScrollY = window.scrollY || window.pageYOffset || 0;
+    }
+
+    content.innerHTML = "";
+
+    // Columna de imagen
+    const mediaCol = document.createElement("div");
+    mediaCol.className = "product-detail-media";
+
+    const placeholderSrc = resolveAssetPath(BABY_STORE_CONFIG.PLACEHOLDER_IMAGE);
+    const imgSrc = product.imagen ? resolveAssetPath(product.imagen) : placeholderSrc;
+
+    const img = document.createElement("img");
+    img.className = "product-detail-image";
+    img.src = imgSrc;
+    img.alt = product.nombre;
+    img.title = "Clic para ampliar imagen";
+    img.addEventListener("error", () => {
+      if (img.dataset.fallbackApplied !== "1") {
+        img.dataset.fallbackApplied = "1";
+        img.src = placeholderSrc;
+      }
+    });
+    img.addEventListener("click", () => {
+      openImageLightbox(img.currentSrc || img.src, product.nombre);
+    });
+
+    const zoomHint = document.createElement("span");
+    zoomHint.className = "product-detail-zoom-hint";
+    zoomHint.textContent = "Toca la imagen para ampliar";
+
+    mediaCol.append(img, zoomHint);
+
+    // Columna de información
+    const infoCol = document.createElement("div");
+    infoCol.className = "product-detail-info";
+
+    const scrollArea = document.createElement("div");
+    scrollArea.className = "product-detail-scroll";
+
+    const topMeta = document.createElement("div");
+    topMeta.className = "product-detail-top-meta";
+
+    if (product.categoria) {
+      const catSpan = document.createElement("span");
+      catSpan.className = "product-detail-category";
+      catSpan.textContent = product.categoria;
+      topMeta.appendChild(catSpan);
+    }
+
+    const availBadge = document.createElement("span");
+    if (product.isOutOfStock) {
+      availBadge.className = "product-detail-stock is-out";
+      availBadge.textContent = "Agotado";
+    } else if (product.stock !== null) {
+      availBadge.className = "product-detail-stock is-ok";
+      availBadge.textContent = `Disponible (${product.stock} en stock)`;
+    } else {
+      availBadge.className = "product-detail-stock is-ok";
+      availBadge.textContent = "Disponible";
+    }
+    topMeta.appendChild(availBadge);
+    scrollArea.appendChild(topMeta);
+
+    const titleEl = document.createElement("h2");
+    titleEl.id = "product-detail-title";
+    titleEl.className = "product-detail-title";
+    titleEl.textContent = product.nombre;
+    scrollArea.appendChild(titleEl);
+
+    // Bloque de precio y descuento
+    const priceWrap = document.createElement("div");
+    priceWrap.className = "product-detail-pricing";
+    if (product.hasDiscount && product.precioOriginal > 0 && product.precioNumerico < product.precioOriginal) {
+      const offerPrice = document.createElement("span");
+      offerPrice.className = "product-detail-price is-offer";
+      offerPrice.textContent = formatPrice(product);
+
+      const origPrice = document.createElement("span");
+      origPrice.className = "product-detail-original";
+      origPrice.textContent = formatCurrency(product.precioOriginal);
+
+      priceWrap.append(offerPrice, origPrice);
+
+      if (product.descuentoPorcentaje > 0) {
+        const pct = document.createElement("span");
+        pct.className = "product-detail-discount";
+        pct.textContent = `-${Math.round(product.descuentoPorcentaje)}%`;
+        priceWrap.appendChild(pct);
+      }
+    } else {
+      const regularPrice = document.createElement("span");
+      regularPrice.className = "product-detail-price";
+      regularPrice.textContent = formatPrice(product);
+      priceWrap.appendChild(regularPrice);
+    }
+    scrollArea.appendChild(priceWrap);
+
+    // Descripción completa (solo si existe)
+    if (product.descripcion) {
+      const descEl = document.createElement("p");
+      descEl.className = "product-detail-description";
+      descEl.textContent = product.descripcion;
+      scrollArea.appendChild(descEl);
+    }
+
+    // Atributos reales (ocultar campos vacíos)
+    const attrsList = document.createElement("dl");
+    attrsList.className = "product-detail-attrs";
+    let hasAttrs = false;
+
+    const addAttr = (label, value) => {
+      if (!value) return;
+      hasAttrs = true;
+      const row = document.createElement("div");
+      row.className = "product-detail-attr-row";
+      const dt = document.createElement("dt");
+      dt.textContent = label;
+      const dd = document.createElement("dd");
+      dd.textContent = value;
+      row.append(dt, dd);
+      attrsList.appendChild(row);
+    };
+
+    addAttr("Tallas", product.talla);
+    addAttr("Colores", product.color);
+    if (hasAttrs) {
+      scrollArea.appendChild(attrsList);
+    }
+
+    // Barra inferior fija de acciones (cantidad, favorito y agregar al carrito)
+    const actionsBar = document.createElement("div");
+    actionsBar.className = "product-detail-actions";
+
+    const maxStock =
+      typeof product.stock === "number" && Number.isFinite(product.stock) && product.stock > 0
+        ? Math.floor(product.stock)
+        : 0;
+    const canBuy = !product.isOutOfStock && maxStock > 0;
+
+    if (canBuy) {
+      const qtyWrap = document.createElement("div");
+      qtyWrap.className = "product-detail-qty";
+
+      const minusBtn = document.createElement("button");
+      minusBtn.type = "button";
+      minusBtn.className = "qty-btn";
+      minusBtn.setAttribute("aria-label", "Disminuir cantidad");
+      minusBtn.textContent = "−";
+      minusBtn.disabled = true;
+
+      const qtyVal = document.createElement("span");
+      qtyVal.id = "product-detail-qty-value";
+      qtyVal.className = "qty-value";
+      qtyVal.textContent = "1";
+
+      const plusBtn = document.createElement("button");
+      plusBtn.type = "button";
+      plusBtn.className = "qty-btn";
+      plusBtn.setAttribute("aria-label", "Aumentar cantidad");
+      plusBtn.textContent = "+";
+      plusBtn.disabled = maxStock <= 1;
+
+      const updateQtyControls = () => {
+        qtyVal.textContent = String(detailState.quantity);
+        minusBtn.disabled = detailState.quantity <= 1;
+        plusBtn.disabled = detailState.quantity >= maxStock;
+      };
+
+      minusBtn.addEventListener("click", () => {
+        if (detailState.quantity > 1) {
+          detailState.quantity -= 1;
+          updateQtyControls();
+        }
+      });
+
+      plusBtn.addEventListener("click", () => {
+        if (detailState.quantity < maxStock) {
+          detailState.quantity += 1;
+          updateQtyControls();
+        }
+      });
+
+      qtyWrap.append(minusBtn, qtyVal, plusBtn);
+      actionsBar.appendChild(qtyWrap);
+    }
+
+    const isFav =
+      typeof FavoritesModule !== "undefined" &&
+      FavoritesModule.isFavorite(product.id);
+    const favBtn = document.createElement("button");
+    favBtn.type = "button";
+    favBtn.className = `favorite-btn product-detail-fav-btn${isFav ? " is-active" : ""}`;
+    favBtn.dataset.productId = product.id;
+    favBtn.setAttribute("aria-pressed", String(isFav));
+    favBtn.setAttribute(
+      "aria-label",
+      isFav ? "Quitar de favoritos" : "Agregar a favoritos"
+    );
+    if (typeof FavoritesModule !== "undefined") {
+      favBtn.appendChild(FavoritesModule.createHeartSvg(isFav));
+    } else {
+      favBtn.textContent = isFav ? "♥" : "♡";
+    }
+    favBtn.addEventListener("click", () => {
+      if (typeof FavoritesModule !== "undefined") {
+        FavoritesModule.toggle(product);
+      }
+    });
+
+    const addCartBtn = document.createElement("button");
+    addCartBtn.type = "button";
+    addCartBtn.id = "product-detail-add-btn";
+    addCartBtn.className = "btn btn-primary product-detail-add-btn";
+    addCartBtn.disabled = !canBuy;
+    addCartBtn.textContent = product.isOutOfStock ? "Agotado" : "Agregar al carrito";
+    addCartBtn.addEventListener("click", () => {
+      if (typeof detailState.onAddToCart === "function") {
+        detailState.onAddToCart(product, detailState.quantity);
+      } else if (typeof CartModule !== "undefined") {
+        CartModule.addItem(product, detailState.quantity);
+      }
+    });
+
+    actionsBar.append(favBtn, addCartBtn);
+    infoCol.append(scrollArea, actionsBar);
+    content.append(mediaCol, infoCol);
+
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    document.body.classList.add("detail-modal-open");
+    detailState.isOpen = true;
+
+    const closeBtn = document.getElementById("product-detail-close-btn");
+    if (closeBtn) closeBtn.focus();
+  }
+
+  function closeProductDetail() {
+    const modal = document.getElementById("product-detail-modal");
+    if (!modal || !detailState.isOpen) return;
+
+    modal.hidden = true;
+    modal.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("detail-modal-open");
+    detailState.isOpen = false;
+    detailState.product = null;
+
+    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+      window.scrollTo(0, detailState.savedScrollY);
+    }
   }
 
   let lightboxInitialized = false;
@@ -933,7 +1300,7 @@ const ProductsModule = (() => {
       lightboxCloseTimer = null;
     }
 
-    lightboxImg.src = src || BABY_STORE_CONFIG.PLACEHOLDER_IMAGE;
+    lightboxImg.src = src ? resolveAssetPath(src) : resolveAssetPath(BABY_STORE_CONFIG.PLACEHOLDER_IMAGE);
     lightboxImg.alt = title || "Vista ampliada del producto";
     if (lightboxCaption) {
       lightboxCaption.textContent = title || "";
@@ -973,6 +1340,8 @@ const ProductsModule = (() => {
   }
 
   return {
+    getSiteBasePath,
+    resolveAssetPath,
     detectColumnMapping,
     mapRecordToProduct,
     markBestSellers,
@@ -982,6 +1351,8 @@ const ProductsModule = (() => {
     formatPrice,
     showStatus,
     renderGrid,
+    openProductDetail,
+    closeProductDetail,
     openImageLightbox,
     closeImageLightbox,
   };

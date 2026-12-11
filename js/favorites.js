@@ -6,6 +6,7 @@ const FavoritesModule = (() => {
   const STORAGE_KEY = "baby_store_favorites_v1";
   let favoriteIds = loadFromStorage();
   let latestActiveProducts = [];
+  let hasCatalogSynced = false;
 
   function loadFromStorage() {
     try {
@@ -126,6 +127,7 @@ const FavoritesModule = (() => {
    * @param {Object[]} activeProducts
    */
   function syncWithCatalog(activeProducts) {
+    hasCatalogSynced = true;
     latestActiveProducts = Array.isArray(activeProducts) ? activeProducts : [];
     const activeIds = new Set(latestActiveProducts.map((p) => p.id));
 
@@ -149,6 +151,15 @@ const FavoritesModule = (() => {
     const summaryEl = document.getElementById("favorites-summary");
     if (!gridEl || !emptyEl) return;
 
+    if (!hasCatalogSynced && favoriteIds.length > 0) {
+      if (summaryEl) {
+        summaryEl.textContent = "Cargando tus favoritos...";
+      }
+      gridEl.hidden = true;
+      emptyEl.hidden = true;
+      return;
+    }
+
     const favoriteProducts = latestActiveProducts.filter((p) => isFavorite(p.id));
 
     if (summaryEl) {
@@ -166,8 +177,8 @@ const FavoritesModule = (() => {
     }
 
     emptyEl.hidden = true;
-    ProductsModule.renderGrid(favoriteProducts, gridEl, (product) => {
-      CartModule.addItem(product);
+    ProductsModule.renderGrid(favoriteProducts, gridEl, (product, qty) => {
+      CartModule.addItem(product, qty);
     });
   }
 

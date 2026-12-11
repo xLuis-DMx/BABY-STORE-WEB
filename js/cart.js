@@ -85,24 +85,8 @@ const CartModule = (() => {
         isComplete: false,
         hasTariff: false,
         cost: 0,
-        label: "Selecciona ubicación",
+        label: "Sujeto a coordinación",
       };
-    }
-
-    if (!isCustomDept && !isCustomProv && !isCustomDist) {
-      const locations = getDeliveryLocations();
-      const rate = locations[department]?.[province]?.[district];
-      if (typeof rate === "number" && Number.isFinite(rate) && rate >= 0) {
-        return {
-          department: effectiveDepartment,
-          province: effectiveProvince,
-          district: effectiveDistrict,
-          isComplete: true,
-          hasTariff: true,
-          cost: rate,
-          label: ProductsModule.formatCurrency(rate),
-        };
-      }
     }
 
     return {
@@ -112,7 +96,7 @@ const CartModule = (() => {
       isComplete: true,
       hasTariff: false,
       cost: 0,
-      label: "Pendiente de confirmación",
+      label: "Sujeto a coordinación",
     };
   }
 
@@ -185,9 +169,11 @@ const CartModule = (() => {
   /**
    * Agrega un producto al carrito validando su stock real desde Google Sheets.
    * @param {Object} product
+   * @param {number} [quantity=1]
    */
-  function addItem(product) {
+  function addItem(product, quantity = 1) {
     const validStock = getValidStock(product?.stock);
+    const qtyToAdd = Math.max(1, Math.floor(Number(quantity) || 1));
 
     if (validStock === null) {
       showToast(
@@ -195,7 +181,7 @@ const CartModule = (() => {
         "Error al agregar el producto",
         `No se pudo verificar el stock disponible para "${product?.nombre || "este producto"}".`
       );
-      return;
+      return false;
     }
 
     if (validStock === 0 || product.isOutOfStock) {
@@ -204,7 +190,7 @@ const CartModule = (() => {
         "Producto agotado",
         `"${product.nombre}" tiene stock 0 y no se puede agregar al carrito.`
       );
-      return;
+      return false;
     }
 
     const existing = items.find((item) => item.id === product.id);
@@ -220,11 +206,30 @@ const CartModule = (() => {
           "Has alcanzado el stock máximo disponible",
           `${product.nombre} (Stock máximo: ${validStock}).`
         );
-        return;
+        return false;
       }
 
-      existing.quantity += 1;
+      const nextQty = Math.min(validStock, existing.quantity + qtyToAdd);
+      const reachedLimit = existing.quantity + qtyToAdd > validStock;
+      existing.quantity = nextQty;
+      saveToStorage();
+      render();
+      if (reachedLimit) {
+        showToast(
+          "warning",
+          "Cantidad ajustada al stock disponible",
+          `${product.nombre} (Máximo: ${validStock}).`
+        );
+      } else {
+        showToast(
+          "success",
+          "¡Producto agregado correctamente al carrito!",
+          product.nombre
+        );
+      }
+      return true;
     } else {
+      const initialQty = Math.min(validStock, qtyToAdd);
       items.push({
         id: product.id,
         nombre: product.nombre,
@@ -235,7 +240,7 @@ const CartModule = (() => {
         imagen: product.imagen || BABY_STORE_CONFIG.PLACEHOLDER_IMAGE,
         talla: product.talla || "",
         stock: validStock,
-        quantity: 1,
+        quantity: initialQty,
       });
     }
 
@@ -246,6 +251,7 @@ const CartModule = (() => {
       "¡Producto agregado correctamente al carrito!",
       product.nombre
     );
+    return true;
   }
 
   /**
@@ -400,8 +406,6 @@ const CartModule = (() => {
   function buildWhatsAppUrl() {
     const subtotalAmount = getSubtotalAmount();
     const deliveryInfo = getSelectedDeliveryInfo();
-    const deliveryCost = deliveryInfo.hasTariff ? deliveryInfo.cost : 0;
-    const totalAmount = subtotalAmount + deliveryCost;
 
     const lines = [
       "Hola ABI STORE, quiero realizar el siguiente pedido:",
@@ -433,28 +437,18 @@ const CartModule = (() => {
       lines.push(
         `Ubicación de delivery: ${deliveryInfo.department} / ${deliveryInfo.province} / ${deliveryInfo.district}`
       );
-      lines.push(`Costo de delivery: ${deliveryInfo.label}`);
+      lines.push("Costo de delivery: Sujeto a coordinación por WhatsApp");
     } else {
-      lines.push("Costo de delivery: Por confirmar ubicación");
+      lines.push("Ubicación de delivery: Por confirmar");
+      lines.push("Costo de delivery: Sujeto a coordinación por WhatsApp");
     }
 
-    const totalSuffix =
-      deliveryInfo.isComplete && !deliveryInfo.hasTariff
-        ? " (+ envío por confirmar)"
-        : "";
     lines.push(
-      `Total de la compra: ${ProductsModule.formatCurrency(totalAmount)}${totalSuffix}`
+      `Total de productos: ${ProductsModule.formatCurrency(subtotalAmount)} + envío por coordinar`
     );
 
     const message = encodeURIComponent(lines.join("\n"));
     return `https://wa.me/${BABY_STORE_CONFIG.WHATSAPP_NUMBER}?text=${message}`;
-  }
-
-  function generateQuickOrderKey() {
-    if (window.crypto && typeof window.crypto.randomUUID === "function") {
-      return window.crypto.randomUUID();
-    }
-    return `wa-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   }
 
   function checkoutWhatsApp() {
@@ -464,36 +458,6 @@ const CartModule = (() => {
     }
 
     const waUrl = buildWhatsAppUrl();
-    const orderItems = items.map((item) => ({
-      id: item.id,
-      quantity: item.quantity,
-    }));
-
-    const deliveryInfo = getSelectedDeliveryInfo();
-    const direccionTexto = deliveryInfo.isComplete
-      ? `${deliveryInfo.department} - ${deliveryInfo.province} - ${deliveryInfo.district}`
-      : "Por coordinar en WhatsApp";
-    const obsTexto = deliveryInfo.isComplete
-      ? `Delivery: ${deliveryInfo.label}`
-      : "";
-
-    // Registrar pedido como PENDIENTE en segundo plano si la API está disponible (sin descontar stock)
-    if (typeof InventoryApi !== "undefined" && InventoryApi.isConfigured()) {
-      InventoryApi.submitOrder({
-        idempotencyKey: generateQuickOrderKey(),
-        customer: {
-          nombre: "Pedido vía WhatsApp",
-          whatsapp: "-",
-          direccion: direccionTexto,
-          referencia: "-",
-          metodoEntrega: "WhatsApp",
-          observaciones: obsTexto,
-        },
-        items: orderItems,
-      }).catch(() => {
-        // No interrumpir el envío por WhatsApp si falla el registro en segundo plano
-      });
-    }
 
     clear({ silent: true });
     closeDrawer();
@@ -521,9 +485,7 @@ const CartModule = (() => {
     const totalUnits = getTotalCount();
     const subtotalAmount = getSubtotalAmount();
     const deliveryInfo = getSelectedDeliveryInfo();
-    const deliveryCost =
-      items.length > 0 && deliveryInfo.hasTariff ? deliveryInfo.cost : 0;
-    const finalTotal = subtotalAmount + deliveryCost;
+    const subtotalFormatted = ProductsModule.formatCurrency(subtotalAmount);
 
     countEl.textContent = String(totalUnits);
     if (unitsEl) {
@@ -531,12 +493,12 @@ const CartModule = (() => {
         totalUnits === 1 ? "1 unidad" : `${totalUnits} unidades`;
     }
     if (subtotalEl) {
-      subtotalEl.textContent = ProductsModule.formatCurrency(subtotalAmount);
+      subtotalEl.textContent = subtotalFormatted;
     }
     if (deliveryEl) {
       deliveryEl.textContent = deliveryInfo.label;
     }
-    totalEl.textContent = ProductsModule.formatCurrency(finalTotal);
+    totalEl.textContent = `Total de productos: ${subtotalFormatted} + envío por coordinar`;
 
     clearBtn.disabled = items.length === 0;
     if (checkoutBtn) {
@@ -564,8 +526,24 @@ const CartModule = (() => {
       row.className = "cart-item";
 
       const img = document.createElement("img");
-      img.src = item.imagen || item.fotografia || BABY_STORE_CONFIG.PLACEHOLDER_IMAGE;
+      const placeholderSrc =
+        typeof ProductsModule !== "undefined" && typeof ProductsModule.resolveAssetPath === "function"
+          ? ProductsModule.resolveAssetPath(BABY_STORE_CONFIG.PLACEHOLDER_IMAGE)
+          : BABY_STORE_CONFIG.PLACEHOLDER_IMAGE;
+      const rawCartImg = item.imagen || item.fotografia || "";
+      img.src =
+        rawCartImg &&
+        typeof ProductsModule !== "undefined" &&
+        typeof ProductsModule.resolveAssetPath === "function"
+          ? ProductsModule.resolveAssetPath(rawCartImg)
+          : rawCartImg || placeholderSrc;
       img.alt = item.nombre;
+      img.addEventListener("error", () => {
+        if (img.dataset.fallbackApplied !== "1") {
+          img.dataset.fallbackApplied = "1";
+          img.src = placeholderSrc;
+        }
+      });
 
       const info = document.createElement("div");
       info.className = "cart-item-info";

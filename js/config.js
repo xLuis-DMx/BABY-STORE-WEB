@@ -5,7 +5,9 @@
 const BABY_STORE_CONFIG = Object.freeze({
   SHEETS_CSV_URL:
     "https://docs.google.com/spreadsheets/d/e/2PACX-1vSh_7QVGq59QHYcZYm9ITD7N52MTJzLgKE8ak9a9YH9NMz-r8Mqk-uywcLi1j1TWP6Q-OW6QJTctmTb/pub?gid=0&single=true&output=csv",
-  // URL del Cloudflare Worker conectado al Web App de Google Apps Script (/exec)
+  // Integración con Google Apps Script / Cloudflare Worker desactivada temporalmente.
+  // La tienda opera directamente con el CSV público de Google Sheets (SHEETS_CSV_URL).
+  USE_APPS_SCRIPT: false,
   APPS_SCRIPT_URL: "https://baby-store-api.luisfernandodelgadomedina.workers.dev",
   EXPECTED_HEADERS: [
     "ID",
@@ -34,16 +36,15 @@ const BABY_STORE_CONFIG = Object.freeze({
     BEST_SELLER_LIMIT: 3,
   },
   DELIVERY: {
-    // Configura las tarifas por Departamento -> Provincia -> Distrito (en Soles).
-    // Usa null cuando el costo quede pendiente de confirmación.
+    // Todas las ubicaciones tienen costo de envío sujeto a coordinación por WhatsApp (null).
     LOCATIONS: {
       "San Martín": {
         "San Martín": {
-          "Cacatachi": 5.0,
-          "Tarapoto": 5.0,
-          "La Banda de Shilcayo": 5.0,
-          "Morales": 5.0,
-          "Lamas": 5.0,
+          "Cacatachi": null,
+          "Tarapoto": null,
+          "La Banda de Shilcayo": null,
+          "Morales": null,
+          "Lamas": null,
           "Otro distrito": null,
         },
         "Otra provincia": {
